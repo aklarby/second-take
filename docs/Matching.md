@@ -1,0 +1,39 @@
+# How Second Take finds matches
+
+## Originals
+
+A library item has a stable source identifier and a separate content hash. Two files with equal names, dimensions or byte counts can have different content. A SHA-256 digest covers every original byte, read in chunks. A renamed copy remains a duplicate.
+
+For Photos assets with several original resources, the digest includes resource types and each component’s digest. A Live Photo needs its paired movie. Files in Photos with the same original may have different nondestructive edits. Check edited copies individually. Items that could only be read in part are protected.
+
+## Photos
+
+Second Take normalizes orientation and color for a small preview. It compares brightness, color, edge patterns and a local Vision feature print. Near-identical layouts are checked again for localized changes and a different count of faces. A missing Vision print falls back to color, aspect ratio and perceptual hashes.
+
+A visual index retrieves candidates from overlapping hash bands, feature signs and nearby items. Buckets and candidate counts are bounded to keep work manageable on large libraries. A close match across dates can appear in Different Versions. Similar Shots uses the time range and sensitivity in Settings. Every member of a visual group must match the same reference, so a succession of small changes cannot join unrelated endpoints.
+
+Identical originals share a representative during visual comparison. Different Versions brings back the other copies so they can be reviewed together. A file can appear in several collections. Saving a choice reserves the whole group, preventing conflicting changes.
+
+The suggestions are estimates. Crops, overlays, strong edits, long gaps, busy scenes and library size can change which candidates are found. Tiny differences between expressions may still be missed. Similar Shots and Bursts always start with every photo kept.
+
+## Videos
+
+AVFoundation samples 6 to 64 positions in playback order. Full-length matches need consistent visual agreement across the sequence. For an excerpt the matcher tests offsets inside the longer movie and requires several distinct frames. Comparison playback uses that offset and stops at the end of the shorter interval.
+
+Short inserts in long videos, slow motion, speed changes and static footage can be missed. Visual comparisons do not establish that two soundtracks match. Listen to each track before deciding. A byte-identical video includes identical audio bytes.
+
+## Suggestions
+
+Resolution is the main ranking signal. Motion, RAW, HDR, edits, sharpness, exposure, relative face capture quality, audio and frame rate can influence the suggestion. A larger file does not necessarily mean better quality. Vision estimates face capture quality on this Mac. Second Take does not identify people or store face crops.
+
+A soft photograph can be intentional. Very Dark and Blurry Photos use brightness, contrast and edge thresholds for browsing. Only explicit selections enter review from those collections.
+
+## Dates and Snapchat
+
+The app collects candidate dates independently of image selection. It reads Photos creation dates, EXIF capture dates, video metadata and supported export timestamps. For Photos, EXIF inspection is limited to the first 512 KiB of the original photo stream. Some formats keep their metadata elsewhere.
+
+An unzipped export can include `memories_history.json`, `chat_history.json` or `snap_history.json`. A matching UUID or media token can connect a filename to an export record. A uniquely matched Memory time is a capture candidate. A chat time is a send date and needs manual selection. Conversations and participant names are excluded from stored results.
+
+For Memories without IDs, a single matching day and media type can produce a possible time for a `-main` file. This is a manual hint. Ambiguous records stay unresolved. A filename carrying only a day opens the time editor. If an import removed every identifier and the original timestamp, the real capture time may be unknowable.
+
+EXIF dates without offsets use the Mac’s local time zone. Explicit offsets are honored. When supported, Photos capture time zones accompany the chosen date. Custom dates use local time.

@@ -1,0 +1,10 @@
+# Sample library
+
+The bundled [contact sheet](../Resources/Summer.png) was created for this sample with the built-in image generation tool. No user library photos are included. The app uses the individual frames of the contact sheet to construct a local, disposable test library.
+
+## Original prompt
+
+Create a single square contact sheet image for an offline photo library demo. It is one perfect 3 by 3 grid, NINE equal SQUARE travel photographs, touching edge to edge without a single margin, gutter, border, label, type, lettering or watermark. Exactly three rows and three columns. It should feel like compelling real snapshots from a Pacific Northwest summer holiday on a modern phone. Warm daylight, real natural light, bright crisp colors, rich blues and greens, unforced composition and tactile photographic detail. Subjects centered, breathing room by edges.
+Top row left: serene turquoise alpine lake with a bright red canoe in the foreground pointing at snowcapped mountains, pines, blue sky. Top center: spontaneous close photograph of a smiling golden retriever with a red bandanna by a sandy beach with ocean behind. Top right: same golden retriever in the same spot just after that shot, same background and light, same framing, head turned slightly to one side and eyes squinting.
+Middle row left: beautiful vibrant orange evening sunset over the ocean with a tiny lone surfer silhouette. Middle center: dark cozy A-frame cabin with glowing window in a lush pine forest. Middle right: overhead closeup cafe cappuccino in blue cup with leaf latte art beside a croissant on a pale wood table in morning light.
+Bottom row left: white sailboat in expansive blue water with a rocky green island, brilliant blue sky. Bottom center: closeup wild pink flowers in a sunlit meadow, distant hills out of focus. Bottom right: colorful rows of vintage pastel houses on a steep sunny coastal city street, glimpses of bay. No texts. Professional editorial photography, never illustrated. Exact square grid.

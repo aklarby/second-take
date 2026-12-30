@@ -159,10 +159,12 @@ final class SharedAlbumTests: XCTestCase {
     }
 
     func testLargeLibraryWithUnavailableOriginalsAndChangedDates() async throws {
-        let library = (0..<11_916).map { index -> Media in
+        let librarySize = 15_000
+        let localOriginals = librarySize / 20
+        let library = (0..<librarySize).map { index -> Media in
             var item = Fixture.media("IMG_\(index)", at: Double(index * 3), library: true)
             item.analysis.frames = [Fixture.frame(index, color: UInt8(index % 251))]
-            if index >= 571 { item.digest = nil }
+            if index >= localOriginals { item.digest = nil }
             return item
         }
         var catalog = SharedCatalog()

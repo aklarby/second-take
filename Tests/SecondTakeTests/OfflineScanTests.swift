@@ -24,19 +24,21 @@ final class OfflineScanTests: XCTestCase {
     }
 
     func testLargeCloudCountIsSeparateFromProblems() {
-        var note = ProgressNote(label: "Analyzing photos and videos", done: 3106, total: 11916)
+        var note = ProgressNote(label: "Analyzing photos and videos", done: 5_000, total: 20_000)
         XCTAssertEqual(note.summary, "")
-        note.needsCloud = 3100
+        note.needsCloud = 4_500
+        XCTAssertTrue(note.summary.contains(note.needsCloud.formatted()))
         XCTAssertTrue(note.summary.contains("iCloud"))
         XCTAssertFalse(note.summary.contains("issues"))
         XCTAssertFalse(note.summary.contains("previous"))
         note.issues = 2
         XCTAssertTrue(note.summary.contains("2 issues"))
+        let unavailable = 18_000
         let scan = Scan(
             items: [:], results: Results(), problems: [], reused: 0, visualFallbacks: 0,
-            needsCloud: Array(repeating: "Photo", count: 11_345))
+            needsCloud: Array(repeating: "Photo", count: unavailable))
         XCTAssertTrue(scan.hasWarnings)
         XCTAssertTrue(scan.problems.isEmpty)
-        XCTAssertEqual(scan.needsCloud.count, 11_345)
+        XCTAssertEqual(scan.needsCloud.count, unavailable)
     }
 }

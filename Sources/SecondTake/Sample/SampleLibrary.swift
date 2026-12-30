@@ -33,10 +33,16 @@ struct SampleLibrary {
     }
 
     private func pictures() throws {
-        let sourceURL =
-            Bundle.main.url(forResource: "Summer", withExtension: "png")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources/Summer.png")
+        // Command-line tests run from the package root. Embedding a Swift
+        // source path here would disclose the build machine's home directory.
+        let sourceURL: URL
+        if let bundled = Bundle.main.url(forResource: "Summer", withExtension: "png") {
+            sourceURL = bundled
+        } else if Bundle.main.bundleURL.pathExtension != "app" {
+            sourceURL = URL.currentDirectory().appending(path: "Resources/Summer.png")
+        } else {
+            throw AppIssue("The sample photos are missing from the app.")
+        }
         guard let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
             let sheet = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { throw AppIssue("Can’t open the sample photos.") }

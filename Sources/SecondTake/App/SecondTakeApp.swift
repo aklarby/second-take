@@ -76,6 +76,8 @@ struct ApplicationCommands: Commands {
         }
         CommandGroup(replacing: .newItem) {
             Button("Choose Sources…") { model.modal = .sources }.keyboardShortcut("o").disabled(inactive)
+            Button("Check Shared Albums…") { model.modal = .shared }
+                .keyboardShortcut("a", modifiers: [.command, .shift]).disabled(inactive)
             Button(model.demo ? "Reset Sample Library" : "Scan Again") {
                 if let sources = model.sources { model.start(sources) }
             }.keyboardShortcut("r").disabled(inactive || model.sources == nil)

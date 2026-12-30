@@ -9,13 +9,13 @@
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>Second Take</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>1.1.0</string>
+    <key>CFBundleVersion</key><string>2</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSPhotoLibraryUsageDescription</key>
-    <string>Compare photos and videos on this Mac, then apply only the metadata edits and removals you confirm in Review.</string>
+    <string>Compare photos and videos on this Mac, including Shared Albums when you choose. Only changes you confirm in Review are applied.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>Update your chosen photos and their albums after you review your changes.</string>
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Curtis Carlson</string>

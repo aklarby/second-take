@@ -22,7 +22,7 @@ enum PhotosAccess {
         return options
     }
 
-    static func inventory() throws -> [Media] {
+    static func mediaOptions() -> PHFetchOptions {
         let options = fetchOptions()
         #if compiler(>=6.4)
             if #available(macOS 27, *) { options.prefetchAssetExtendedMetadata = true }
@@ -30,8 +30,12 @@ enum PhotosAccess {
         options.predicate = NSPredicate(
             format: "mediaType == %d OR mediaType == %d",
             PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
-        let results = PHAsset.fetchAssets(with: options)
-        let albums = try albumMembership()
+        return options
+    }
+
+    static func inventory(includingAlbums: Bool = true) throws -> [Media] {
+        let results = PHAsset.fetchAssets(with: mediaOptions())
+        let albums = includingAlbums ? try albumMembership() : [:]
         var items = [Media]()
         items.reserveCapacity(results.count)
         for i in 0..<results.count {
@@ -76,12 +80,15 @@ enum PhotosAccess {
         return asset
     }
 
+    static func stamp(_ asset: PHAsset) -> String {
+        let modified = asset.modificationDate?.timeIntervalSince1970 ?? 0
+        return "\(modified)|\(asset.pixelWidth)x\(asset.pixelHeight)|\(asset.duration)|\(asset.hasAdjustments)"
+    }
+
     static func snapshot(_ asset: PHAsset, albums: [Album]) -> Media {
         let isVideo = asset.mediaType == .video
-        let modified = asset.modificationDate?.timeIntervalSince1970 ?? 0
-        let stamp = "\(modified)|\(asset.pixelWidth)x\(asset.pixelHeight)|\(asset.duration)|\(asset.hasAdjustments)"
         var item = Media(
-            id: "photos:" + asset.localIdentifier, stamp: stamp,
+            id: "photos:" + asset.localIdentifier, stamp: stamp(asset),
             name: isVideo ? "Video" : "Photo", kind: isVideo ? .video : .photo,
             width: asset.pixelWidth, height: asset.pixelHeight, duration: asset.duration)
         if let date = asset.creationDate { item.dates.append(.init(value: date, source: .library)) }
@@ -121,6 +128,13 @@ enum PhotosAccess {
             item.traits.insert(.limitedMetadata)
         #endif
         return item
+    }
+
+    static func displayName(for asset: PHAsset, fallback: String) -> String {
+        guard fallback == "Photo" || fallback == "Video" else { return fallback }
+        let primary: PHAssetResourceType = asset.mediaType == .video ? .video : .photo
+        let resource = PHAssetResource.assetResources(for: asset).first { $0.type == primary }
+        return resource.map(filename) ?? fallback
     }
 
     static func filename(_ resource: PHAssetResource) -> String {
@@ -201,10 +215,24 @@ enum PhotosAccess {
         }
     }
 
-    static func preview(_ asset: PHAsset, pixels: Int, network: Bool) async throws -> CGImage {
+    static func needsCloud(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.domain == PHPhotosErrorDomain && error.code == PHPhotosError.networkAccessRequired.rawValue
+    }
+
+    static func missingMedia(_ info: [AnyHashable: Any]?, fallback: String) -> Error {
+        if info?[PHImageCancelledKey] as? Bool == true { return CancellationError() }
+        if let error = info?[PHImageErrorKey] as? Error { return error }
+        if info?[PHImageResultIsInCloudKey] as? Bool == true {
+            return NSError(domain: PHPhotosErrorDomain, code: PHPhotosError.networkAccessRequired.rawValue)
+        }
+        return AppIssue(fallback)
+    }
+
+    static func preview(_ asset: PHAsset, pixels: Int, network: Bool, quick: Bool = false) async throws -> CGImage {
         let options = PHImageRequestOptions()
         options.isNetworkAccessAllowed = network
-        options.deliveryMode = .highQualityFormat
+        options.deliveryMode = quick ? .fastFormat : .highQualityFormat
         options.resizeMode = .fast
         let size = CGSize(width: pixels, height: pixels)
         let manager = PHImageManager.default()
@@ -212,18 +240,14 @@ enum PhotosAccess {
         return try await request.run { complete in
             let token = manager.requestImage(for: asset, targetSize: size, contentMode: .aspectFit, options: options) {
                 image, info in
-                if let error = info?[PHImageErrorKey] as? Error {
-                    complete(.failure(error))
-                    return
-                }
-                if info?[PHImageCancelledKey] as? Bool == true {
-                    complete(.failure(CancellationError()))
-                    return
-                }
-                if let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                let error = info?[PHImageErrorKey] as? Error
+                let localThumbnail = quick && !network && error.map(needsCloud) == true
+                if let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                    info?[PHImageCancelledKey] as? Bool != true, error == nil || localThumbnail
+                {
                     complete(.success(cg))
                 } else {
-                    complete(.failure(AppIssue("No preview available. The original may be in iCloud.")))
+                    complete(.failure(missingMedia(info, fallback: "Photos couldn’t provide a preview.")))
                 }
             }
             return { manager.cancelImageRequest(token) }
@@ -241,8 +265,7 @@ enum PhotosAccess {
                 if let movie {
                     complete(.success(movie))
                 } else {
-                    complete(
-                        .failure(info?[PHImageErrorKey] as? Error ?? AppIssue("No local video. Check iCloud access.")))
+                    complete(.failure(missingMedia(info, fallback: "Photos couldn’t open the video.")))
                 }
             }
             return { manager.cancelImageRequest(token) }

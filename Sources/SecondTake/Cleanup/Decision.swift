@@ -226,6 +226,7 @@ struct Decision: Identifiable, Codable, Equatable, Sendable {
         guard !members.isEmpty, ids == Set(members.map(\.id)), ids.count == members.count,
             match.id == Match(match.kind, members, "").id, ids.contains(keeper), remove.isSubset(of: ids)
         else { return "The group changed. Scan again." }
+        guard members.allSatisfy({ $0.sharedAssetID == nil }) else { return "Shared Albums are read-only." }
         guard members.allSatisfy(\.verified) else { return "Some originals couldn’t be verified. Scan again." }
         if match.kind == .duplicates && Set(members.compactMap(\.digest)).count != 1 {
             return "The original files differ. Scan again."

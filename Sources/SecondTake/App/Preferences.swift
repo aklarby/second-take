@@ -88,7 +88,7 @@ enum SortBy: String, CaseIterable, Identifiable {
 }
 
 enum Modal: String, Identifiable {
-    case sources, details, settings, report, shortcuts
+    case sources, details, settings, report, shortcuts, shared
     var id: Self { self }
 }
 

@@ -5,58 +5,89 @@ configuration=release
 make_dmg=0
 universal=0
 identity=-
+usage() {
+    echo "Usage: ./build-macos.sh [--debug] [--universal] [--dmg] [--identity 'Developer ID Application: …']" >&2
+    exit 2
+}
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --debug) configuration=debug ;;
-        --dmg) make_dmg=1 ;;
+        --dmg) make_dmg=1; universal=1 ;;
         --universal) universal=1 ;;
-        --identity) shift; identity="$1" ;;
-        *) echo "Usage: ./build-macos.sh [--debug] [--universal] [--dmg] [--identity 'Developer ID Application: …']" >&2; exit 2 ;;
+        --identity)
+            [[ $# -ge 2 && "$2" == "Developer ID Application: "* ]] || usage
+            shift
+            identity="$1" ;;
+        *) usage ;;
     esac
     shift
 done
+if [[ "$configuration" == debug && ( "$make_dmg" == 1 || "$identity" != - ) ]]; then usage; fi
+
+mkdir -p .build
+stage="$(mktemp -d "$PWD/.build/pack.XXXXXXXX")"
+cleanup_stage() {
+    case "$stage" in "$PWD"/.build/pack.????????) rm -rf -- "$stage" ;; esac
+}
+trap cleanup_stage EXIT
+
 build=(swift build -c "$configuration" --product SecondTake)
 if [[ $universal == 1 ]]; then build+=(--arch arm64 --arch x86_64); fi
 "${build[@]}"
 binary="$("${build[@]}" --show-bin-path)/SecondTake"
-stage="$(mktemp -d "$PWD/.build/pack.XXXXXXXX")"
-app="$stage/Second Take.app"
+
+# Stage only the files a recipient needs, separately from local libraries and tests.
+app="$stage/image/Second Take.app"
+executable="$app/Contents/MacOS/SecondTake"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$binary" "$app/Contents/MacOS/SecondTake"
-if [[ $universal == 1 ]]; then
-    architectures="$(lipo -archs "$app/Contents/MacOS/SecondTake")"
-    for arch in arm64 x86_64; do
-        [[ " $architectures " == *" $arch "* ]] || { echo "Missing architecture $arch" >&2; exit 1; }
+if [[ "$configuration" == release ]]; then
+    # SwiftPM's debug map can expose absolute source and object paths.
+    xcrun strip -S -o "$executable" "$binary"
+    for prefix in "$(pwd -P)/" "$HOME/" "$stage/"; do
+        if [[ "$prefix" != // ]] && LC_ALL=C grep -aqF -e "$prefix" "$executable"; then
+            echo "The compiled app contains a local build path." >&2
+            exit 1
+        fi
     done
+else
+    cp "$binary" "$executable"
 fi
-cp Resources/Info.plist "$app/Contents/"
+if [[ $universal == 1 ]]; then
+    for cpu in arm64 x86_64; do lipo "$executable" -verify_arch "$cpu"; done
+fi
+cp -X Resources/Info.plist "$app/Contents/"
 plutil -lint "$app/Contents/Info.plist"
-cp Resources/Summer.png "$app/Contents/Resources/"
+cp -X Resources/Summer.png "$app/Contents/Resources/"
+cp -X LICENSE "$app/Contents/Resources/SecondTake-LICENSE"
 swift Tools/DrawIcon.swift "$stage/SecondTake.iconset"
 iconutil -c icns "$stage/SecondTake.iconset" -o "$app/Contents/Resources/SecondTake.icns"
-if [[ "$identity" == - ]]; then
-    codesign --force --sign - "$app"
-else
-    codesign --force --options runtime --timestamp --sign "$identity" "$app"
+chmod -R a+rX,go-w "$stage/image"
+umask 022
+
+signature=(--force --sign "$identity")
+if [[ "$identity" != - ]]; then signature+=(--timestamp); fi
+codesign "${signature[@]}" --options runtime "$app"
+codesign --verify --deep --strict "$app"
+if [[ $make_dmg == 0 ]]; then
+    if [[ -e "Second Take.app" || -L "Second Take.app" ]]; then
+        [[ ! -L "Second Take.app" && "$(plutil -extract CFBundleIdentifier raw "Second Take.app/Contents/Info.plist")" == com.aklarby.SecondTake ]] ||
+            { echo "Unrelated bundle in the way." >&2; exit 1; }
+        mv "Second Take.app" "$stage/previous-build"
+    fi
+    mv "$app" .
+    echo "Built $PWD/Second Take.app"
+    exit 0
 fi
-codesign --verify --strict --verbose=1 "$app"
-if [[ -e "Second Take.app" ]]; then
-    existing="$(plutil -extract CFBundleIdentifier raw "Second Take.app/Contents/Info.plist")"
-    [[ "$existing" == com.aklarby.SecondTake ]] || { echo "Unrelated bundle in the way." >&2; exit 1; }
-    mv "Second Take.app" "$stage/previous-build"
-fi
-mv "$app" .
-echo "Built $PWD/Second Take.app"
-if [[ $make_dmg == 1 ]]; then
-    version="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
-    mkdir -p dist "$stage/installer"
-    ditto "Second Take.app" "$stage/installer/Second Take.app"
-    ln -s /Applications "$stage/installer/Applications"
-    dmg="dist/Second-Take-$version.dmg"
-    hdiutil create -ov -volname "Second Take" -srcfolder "$stage/installer" -format UDZO "$dmg"
-    if [[ "$identity" != - ]]; then codesign --sign "$identity" --timestamp "$dmg"; fi
-    hdiutil verify "$dmg"
-    echo "Built $PWD/$dmg"
-fi
-# mktemp created this private staging folder for the successful build.
-case "$stage" in "$PWD"/.build/pack.????????) rm -rf -- "$stage" ;; esac
+
+# A local preview must never replace a previously signed release image.
+mkdir -p dist
+version="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+name="SecondTake-$version-universal"
+if [[ "$identity" == - ]]; then name="$name-local"; fi
+ln -s /Applications "$stage/image/Applications"
+hdiutil create -quiet -volname "Second Take" -srcfolder "$stage/image" -fs HFS+ -format UDZO "$stage/$name.dmg"
+codesign "${signature[@]}" "$stage/$name.dmg"
+codesign --verify --strict "$stage/$name.dmg"
+hdiutil verify -quiet "$stage/$name.dmg"
+mv "$stage/$name.dmg" dist/
+echo "Built $PWD/dist/$name.dmg"

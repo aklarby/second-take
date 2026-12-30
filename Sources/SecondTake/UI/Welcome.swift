@@ -2,11 +2,12 @@ import SwiftUI
 
 struct Welcome: View {
     @EnvironmentObject private var model: Workspace
+    @State private var showStorage = false
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
-            SampleStack().padding(.bottom, 32)
+            SampleStack().padding(.bottom, 23)
             Text("Second Take").font(.system(size: 34, weight: .bold)).tracking(-0.8)
             Text("Compare photos and videos, choose your favorites,\nand keep the dates that matter.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
@@ -18,24 +19,41 @@ struct Welcome: View {
                     } label: {
                         Text("Rescan \(model.previous.title)").lineLimit(1).frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent)
-                    Button("Choose Sources…") { model.modal = .sources }
                 } else {
                     Button {
                         model.start(Sources(photos: true))
                     } label: {
                         Label("Scan Photos Library", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent)
-                    Button {
-                        model.modal = .sources
-                    } label: {
-                        Label("Choose Sources…", systemImage: "folder").frame(maxWidth: .infinity)
-                    }
+                }
+                Button {
+                    model.modal = .shared
+                } label: {
+                    Label("Check Shared Albums…", systemImage: "person.2.crop.square.stack")
+                        .frame(maxWidth: .infinity)
+                }
+                Button {
+                    model.modal = .sources
+                } label: {
+                    Label("Choose Sources…", systemImage: "folder").frame(maxWidth: .infinity)
                 }
                 Button("Explore Sample Library") { model.start(Sources(demo: true)) }
                     .buttonStyle(.link).font(.body).padding(.top, 6)
             }
             .controlSize(.large)
-            .frame(width: 246).padding(.top, 28)
+            .frame(width: 246).padding(.top, 23)
+            if (model.previous.isEmpty || model.previous.photos) && !model.settings.allowCloud {
+                Button {
+                    showStorage.toggle()
+                } label: {
+                    HStack(spacing: 5) {
+                        Text("For a full offline scan, turn off Optimize Mac Storage.")
+                        Image(systemName: "info.circle")
+                    }
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary).font(.callout).padding(.top, 18)
+                .popover(isPresented: $showStorage) { StorageGuidance().padding(16).frame(width: 324) }
+            }
             Spacer()
             Label("Analyzed on your Mac. You review every change.", systemImage: "lock")
                 .foregroundStyle(.secondary).font(.callout).padding(.bottom, 25)
@@ -95,9 +113,9 @@ struct ProgressScreen: View {
             if note.total > 0 {
                 Text("\(note.done.formatted()) of \(note.total.formatted())")
                     .monospacedDigit().foregroundStyle(.secondary)
-                if note.reused > 0 || note.issues > 0 {
-                    Text("\(note.reused.formatted()) previously scanned, \(note.issues) issues")
-                        .font(.callout).foregroundStyle(.secondary)
+                if !note.summary.isEmpty {
+                    Text(note.summary).font(.callout).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).frame(maxWidth: 435)
                 }
             }
             if !model.isApplying {

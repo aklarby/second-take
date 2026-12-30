@@ -22,6 +22,16 @@ AVFoundation samples 6 to 64 positions in playback order. Full-length matches ne
 
 Short inserts in long videos, slow motion, speed changes and static footage can be missed. Visual comparisons do not establish that two soundtracks match. Listen to each track before deciding. A byte-identical video includes identical audio bytes.
 
+## Shared Albums
+
+This check compares shared entries against the current visible Photos library, including entries the regular duplicate scan skipped because their originals were unavailable. The same shared identifier can appear in several albums and counts once in All Albums. Separate posts with different identifiers are separate entries. The check uses album identifiers so albums with the same name stay distinct.
+
+A shared item is confirmed in the library only when Photos returns the same asset identifier in both sources or the original bytes match, including the required components of a Live Photo. Second Take reuses verified results from the open scan when the asset revision agrees. For plausible matches with the same dimensions, it attempts local original verification on the closest candidate.
+
+Second Take compares local previews across dates and resolutions. It checks aspect ratio, luminance, edges, color and local detail. Video poster images must also have close durations. A thumbnail alone cannot verify motion or audio. When a preview is missing, a close capture time and equal dimensions can suggest a candidate. These clues can only produce a possible match without stronger evidence.
+
+No Local Match describes the previews checked. Edited images, different video posters, inaccessible originals, missing previews, restricted Photos access and assets outside the visible library can prevent a match. Unchecked covers items without enough evidence to run a meaningful comparison. The footer shows how many library previews were usable.
+
 ## Suggestions
 
 Resolution is the main ranking signal. Motion, RAW, HDR, edits, sharpness, exposure, relative face capture quality, audio and frame rate can influence the suggestion. A larger file does not necessarily mean better quality. Vision estimates face capture quality on this Mac. Second Take does not identify people or store face crops.

@@ -32,6 +32,19 @@ final class ScannerTests: XCTestCase {
             })
         XCTAssertEqual(result.results[.dark].count, 1)
         XCTAssertEqual(result.results[.screenshots].count, 2)
+        let albumCheck = try await SharedCheck().sample(Array(result.items.values))
+        XCTAssertEqual(albumCheck.albums.count, 2)
+        XCTAssertEqual(albumCheck.rows.count, 10)
+        XCTAssertEqual(albumCheck.group(nil)[.noMatch].count, 5)
+        XCTAssertEqual(albumCheck.group(nil)[.possible].count, 2)
+        XCTAssertEqual(albumCheck.group(nil)[.saved].count, 3)
+        XCTAssertEqual(albumCheck.group("mountains").count, 5)
+        XCTAssertEqual(albumCheck.group("beach").count, 6)
+        let sharedMovie = albumCheck.rows.first { $0.shared.name == "Evening sail copy.mp4" }
+        XCTAssertEqual(sharedMovie?.evidence, .sameOriginal)
+        let reencoded = albumCheck.rows.first { $0.shared.name == "Alpine Lake from chat.jpg" }
+        XCTAssertEqual(reencoded?.library?.name, "Alpine Lake.jpg")
+        XCTAssertEqual(reencoded?.evidence, .similarImage)
         let second = try await scanner.run()
         XCTAssertEqual(second.reused, result.items.count)
         for kind in CollectionKind.allCases {

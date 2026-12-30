@@ -1,8 +1,28 @@
-<img src="docs/images/SecondTake.png" width="104" alt="Second Take icon">
+<p align="center">
+  <img src="docs/images/SecondTake.png" width="112" height="112" alt="">
+</p>
 
-# Second Take
+<h1 align="center">Second Take</h1>
 
-A Mac app for comparing photos and videos in Photos, Finder folders, and unzipped Snapchat exports. You can keep the best-looking copy and give it the original capture date.
+<p align="center">
+  Find duplicate photos and videos, compare similar shots, and check Shared Albums.
+  <br>
+  Choose the copy you want to keep and the date that belongs to it.
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/aklarby/second-take/releases/latest/download/SecondTake.dmg">Download for Mac</a></strong> ·
+  <a href="https://github.com/aklarby/second-take/releases/latest">Release notes</a> ·
+  <a href="docs/Matching.md">How matching works</a> ·
+  <a href="docs/Data.md">Privacy and cleanup</a> ·
+  <a href="#build">Build from source</a>
+</p>
+
+## Install
+
+Open **SecondTake.dmg**, drag **Second Take** into **Applications**, and open the app. It runs on Apple silicon and Intel Macs with macOS 14 or later.
+
+Compare your Photos library, Finder folders and unzipped Snapchat exports on your Mac. Second Take has no account or upload service. iCloud downloads are off by default, and you review changes before they’re applied.
 
 ## Start with the sample
 
@@ -15,11 +35,32 @@ Open **Second Take** and click **Explore Sample Library**. No Photos permission 
 
 Try **Different Versions** for the lake photo saved at two resolutions, **Similar Shots** for two moments at the beach, or **Shorter Clips** to play a four-second excerpt alongside its full video.
 
+## Check Shared Albums
+
+Choose **Check Shared Albums** on the welcome screen, **Shared Albums** in the sidebar, or press ⇧⌘A. You can do this without a duplicate scan. The sample library includes two overlapping albums if you want to try it first.
+
+Select an album or browse **All Albums**. Open a thumbnail to inspect the date, resolution and any candidate from your Photos library. Use the left and right arrow keys to move between items. Double-click a photo to zoom. For videos, press Space to play or pause.
+
+| Result | Meaning |
+| --- | --- |
+| No Local Match | No match was found in the previews Second Take could compare. A copy could still exist. |
+| Possible Matches | A similar image, a video thumbnail with a close duration, or matching capture details warrant a closer look. |
+| Unchecked | An item lacked a usable preview, no comparable library previews were available, or Photos access was limited. |
+| In Library | The library contains the same Photos asset or a copy with identical original files. |
+
+The check is read-only and always uses local media. It covers the Shared Albums that Photos exposes to Second Take. Hidden items and Finder folders are excluded. iCloud Shared Photo Library is a separate feature. Check the preview coverage in the footer before drawing conclusions.
+
+To keep a copy, [open the shared album in Photos](https://support.apple.com/en-us/148570), select the items, Control-click and choose **Save to Library** or **Import**. Return to Second Take and choose **Check Again**. A shared copy may have different metadata or a lower resolution than the original.
+
 ## Scan your own library
 
 Choose **Scan Photos Library** for your Mac’s system Photos library. To include folders or an export, use **Choose Sources**. Select Photos and the unzipped export together to compare across both. Include the export’s JSON folder if you have it.
 
-The first scan reads originals and can take a while on a large library. Photos downloads from iCloud are off by default. Pause or cancel during analysis. When you scan again, Second Take checks for changes and reuses completed work. **Scan Details** lists unreadable items and missing originals.
+The first duplicate scan reads originals and can take a while on a large library. Photos downloads from iCloud are off by default. You can pause or cancel during analysis. When you scan again, Second Take checks for changes and reuses completed work.
+
+For a full offline scan with iCloud Photos, check that you have enough free space. In [Photos → Settings → iCloud](https://support.apple.com/en-euro/guide/photos/phtf5e48489c/mac), choose **Download Originals to this Mac** to turn off **Optimize Mac Storage**. Leave iCloud Photos enabled and wait for the downloads to finish. You can keep optimization on and run a partial scan if space is tight. Second Take leaves your Photos settings alone.
+
+**Scan Details** groups originals that require iCloud separately from unreadable files and other failures. Expand the count to browse or search skipped filenames. Only items that were analyzed are included in comparison results.
 
 | Collection | What to look for |
 | --- | --- |
@@ -53,6 +94,7 @@ Similar Shots initially compares a 90-second window. Widen the window, change se
 | --- | --- |
 | ⌘O | Choose sources |
 | ⌘R | Scan again or reset the sample |
+| ⇧⌘A | Check Shared Albums |
 | ⌘F | Find a filename, folder or album |
 | ↑ or ↓ | Previous or next group |
 | ⌘I | Inspect files and metadata options |
@@ -71,9 +113,9 @@ swift test
 open "Second Take.app"
 ```
 
-Use the packaged app for Photos access. The bundle includes the required privacy descriptions, icon and sample media. For both processor architectures and a drag-to-install disk image, run `./build-macos.sh --universal --dmg`. The disk image goes in `dist/`.
+Use the packaged app for Photos access. The bundle includes the required privacy descriptions, icon, license and sample media. Run `./build-macos.sh --dmg` to create a local universal disk image in `dist/`. This leaves the development app in place.
 
-Local builds are ad hoc signed. For external distribution, use `--identity` with your Developer ID Application identity, then notarize and staple the release separately. The build script never uploads anything.
+Local builds are ad hoc signed. See [Distributing Second Take](docs/Distribution.md) for Developer ID signing and notarization. The build script never uploads anything.
 
 See [How matching works](docs/Matching.md), [Data and cleanup](docs/Data.md), [App artwork](docs/Artwork.md) and [Sample images](docs/Sample.md).
 

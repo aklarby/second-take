@@ -15,6 +15,9 @@ actor PreviewLoader {
     }
 
     static func video(_ item: Media, network: Bool) async throws -> AVAsset {
+        if let id = item.sharedAssetID {
+            return try await PhotosAccess.video(PhotosAccess.fetchShared(id), network: false)
+        }
         if let id = item.assetID { return try await PhotosAccess.video(PhotosAccess.fetch(id), network: network) }
         if let url = item.file { return AVURLAsset(url: url) }
         throw AppIssue("Cannot open the video.")
@@ -35,7 +38,7 @@ actor PreviewLoader {
     func clear() { cache.removeAllObjects() }
 
     func image(_ item: Media, pixels: Int, network: Bool) async throws -> CGImage {
-        let key = "\(item.revision)|\(pixels)"
+        let key = "\(item.revision)|\(pixels)|\(network)"
         if let cached = cache.object(forKey: key as NSString) { return cached }
         if let task = pending[key] { return try await task.value }
         await permit()
@@ -44,8 +47,13 @@ actor PreviewLoader {
         if let cached = cache.object(forKey: key as NSString) { return cached }
         if let task = pending[key] { return try await task.value }
         let task = Task.detached(priority: .userInitiated) { () -> CGImage in
+            if let id = item.sharedAssetID {
+                return try await PhotosAccess.localPreview(PhotosAccess.fetchShared(id), pixels: pixels)
+            }
             if let id = item.assetID {
-                return try await PhotosAccess.preview(PhotosAccess.fetch(id), pixels: pixels, network: network)
+                let asset = try PhotosAccess.fetch(id)
+                if !network { return try await PhotosAccess.localPreview(asset, pixels: pixels) }
+                return try await PhotosAccess.preview(asset, pixels: pixels, network: true)
             }
             if item.isVideo {
                 let asset = try await Self.video(item, network: network)
@@ -73,6 +81,8 @@ struct MediaImage: View {
     let item: Media
     var pixels = 540
     var fit = false
+    var localOnly = false
+    private var network: Bool { !localOnly && item.sharedAssetID == nil && model.settings.allowCloud }
     @State private var bitmap: CGImage?
     @State private var problem: String?
     var body: some View {
@@ -93,12 +103,12 @@ struct MediaImage: View {
             .frame(width: box.size.width, height: box.size.height)
             .clipped()
         }
-        .task(id: item.revision + String(pixels) + String(model.settings.allowCloud)) {
+        .task(id: item.revision + String(pixels) + String(network)) {
             bitmap = nil
             problem = nil
             do {
                 let image = try await PreviewLoader.shared.image(
-                    item, pixels: pixels, network: model.settings.allowCloud)
+                    item, pixels: pixels, network: network)
                 if !Task.isCancelled { bitmap = image }
             } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
@@ -109,9 +119,10 @@ struct MediaImage: View {
 struct Thumbnail: View {
     let item: Media
     var compact = false
+    var localOnly = false
 
     var body: some View {
-        MediaImage(item: item, pixels: compact ? 200 : 540)
+        MediaImage(item: item, pixels: compact ? 200 : 540, localOnly: localOnly)
             .overlay(alignment: .bottomLeading) {
                 HStack(spacing: 5) {
                     if item.traits.contains(.favorite) { Image(systemName: "heart.fill") }

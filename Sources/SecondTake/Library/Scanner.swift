@@ -19,6 +19,16 @@ struct ProgressNote: Sendable {
     var total = 0
     var reused = 0
     var issues = 0
+    var needsCloud = 0
+    var summary: String {
+        var lines = [String]()
+        if needsCloud > 0 {
+            lines.append("Skipped \(needsCloud.formatted()) \(needsCloud == 1 ? "item" : "items") requiring iCloud.")
+        }
+        if reused > 0 { lines.append("Reused \(reused.formatted()) from a previous scan.") }
+        if issues > 0 { lines.append("\(issues.formatted()) \(issues == 1 ? "issue" : "issues") in Scan Details.") }
+        return lines.joined(separator: " ")
+    }
     var fraction: Double? { total > 0 ? min(1, Double(done) / Double(total)) : nil }
 }
 
@@ -28,6 +38,8 @@ struct Scan: Sendable {
     var problems: [ScanProblem]
     var reused: Int
     var visualFallbacks: Int
+    var needsCloud: [String] = []
+    var hasWarnings: Bool { !needsCloud.isEmpty || !problems.isEmpty }
 }
 
 final class PauseControl: @unchecked Sendable {
@@ -55,6 +67,7 @@ struct Scanner: Sendable {
         update(.init(label: "Reading your library"))
         var exports = ExportDates()
         var problems = [ScanProblem]()
+        var needsCloud = [String]()
         var inventory = [Media]()
         if sources.photos {
             try await PhotosAccess.authorize()
@@ -114,11 +127,13 @@ struct Scanner: Sendable {
                         cache = nil
                         problems.append(.init(name: "Scan cache", message: error.localizedDescription))
                     }
+                case .needsCloud(let name): needsCloud.append(name)
                 case .skipped(let problem): problems.append(problem)
                 }
                 note.done += 1
                 if Date.now.timeIntervalSince(last) > 0.14 || note.done == note.total {
                     note.issues = problems.count
+                    note.needsCloud = needsCloud.count
                     update(note)
                     last = .now
                 }
@@ -134,7 +149,8 @@ struct Scanner: Sendable {
         let fallbacks = finished.lazy.filter { !$0.isVideo && $0.analysis.feature == nil }.count
         return Scan(
             items: Dictionary(uniqueKeysWithValues: finished.map { ($0.id, $0) }),
-            results: results, problems: problems, reused: note.reused, visualFallbacks: fallbacks)
+            results: results, problems: problems, reused: note.reused, visualFallbacks: fallbacks,
+            needsCloud: needsCloud.sorted())
     }
 
     func match(_ items: [Media]) throws -> Results {
@@ -148,6 +164,7 @@ struct Scanner: Sendable {
     private enum Outcome: Sendable {
         case read(Media)
         case skipped(ScanProblem)
+        case needsCloud(String)
     }
 
     private func analyze(_ item: Media) async throws -> Outcome {
@@ -159,11 +176,13 @@ struct Scanner: Sendable {
             return .read(try await Folder.analyze(item))
         } catch {
             try Task.checkCancellation()
-            var text = error.localizedDescription
-            if item.isPhotoLibrary && !settings.allowCloud {
-                text += " If the original is in iCloud, allow downloads and scan again."
+            if let id = item.assetID, PhotosAccess.needsCloud(error) {
+                if item.name == "Photo" || item.name == "Video", let asset = try? PhotosAccess.fetch(id) {
+                    return .needsCloud(PhotosAccess.displayName(for: asset, fallback: item.name))
+                }
+                return .needsCloud(item.name)
             }
-            return .skipped(.init(name: item.name, message: text))
+            return .skipped(.init(name: item.name, message: error.localizedDescription))
         }
     }
 }

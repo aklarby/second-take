@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AppSheet: View {
     let modal: Modal
+    @State private var showCloud = false
     @EnvironmentObject private var model: Workspace
     @Environment(\.dismiss) private var dismiss
 
@@ -11,6 +12,7 @@ struct AppSheet: View {
             SourcePicker(initial: model.sources?.demo == false ? model.sources ?? Sources() : model.previous)
         case .settings: SettingsPanel(initial: model.settings)
         case .details: details
+        case .shared: SharedAlbumsView()
         case .shortcuts: shortcuts
         case .report: report
         }
@@ -18,43 +20,65 @@ struct AppSheet: View {
 
     private var details: some View {
         let scan = model.scan
+        let cloud = scan?.needsCloud ?? []
         return VStack(alignment: .leading, spacing: 14) {
             Text("Scan Details").font(.title2.bold())
             Text(model.sources?.title ?? "No sources").foregroundStyle(.secondary)
             Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 6) {
                 GridRow {
                     Text("Analyzed")
-                    Text("\(model.items.count.formatted()) items").bold()
+                    Text("\(model.items.count.formatted()) \(model.items.count == 1 ? "item" : "items")").bold()
                 }
-                GridRow {
-                    Text("Reused from cache")
-                    Text((scan?.reused ?? 0).formatted())
+                if let scan, scan.reused > 0 {
+                    GridRow {
+                        Text("From a previous scan")
+                        Text(scan.reused.formatted())
+                    }
                 }
-                GridRow {
-                    Text("Basic image comparison")
-                    Text((scan?.visualFallbacks ?? 0).formatted())
-                }
-                GridRow {
-                    Text("Issues")
-                    Text((scan?.problems.count ?? 0).formatted())
+                if let scan, scan.visualFallbacks > 0 {
+                    GridRow {
+                        Text("Basic image comparison")
+                        Text(scan.visualFallbacks.formatted())
+                    }
                 }
             }.monospacedDigit()
+            if !cloud.isEmpty {
+                Divider()
+                DisclosureGroup(isExpanded: $showCloud) {
+                    ScanFileList(entries: cloud, name: { $0 }) { name in
+                        Text(name).lineLimit(1).truncationMode(.middle).help(name)
+                    }.frame(height: 130).padding(.top, 6)
+                } label: {
+                    Label(
+                        "Skipped \(cloud.count.formatted()) \(cloud.count == 1 ? "item" : "items") requiring iCloud",
+                        systemImage: "icloud.and.arrow.down"
+                    ).font(.headline)
+                }
+                Text("Photos couldn’t provide these originals from this Mac. They’re excluded from the results.")
+                    .fixedSize(horizontal: false, vertical: true)
+                StorageGuidance()
+            }
             if let scan, !scan.problems.isEmpty {
-                Text("Some items were skipped or only partially analyzed.").foregroundStyle(.secondary)
-                List(scan.problems) { problem in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(problem.name).font(.headline)
-                        Text(problem.message).foregroundStyle(.secondary)
-                    }.textSelection(.enabled)
-                }.frame(height: 172)
-            } else if model.items.isEmpty {
+                HStack {
+                    Text(
+                        "\(cloud.isEmpty ? "Scan Problems" : "Other Scan Problems") (\(scan.problems.count.formatted()))"
+                    ).font(.headline)
+                    if showCloud { Button("Show Problems") { showCloud = false } }
+                }
+                if !showCloud {
+                    ScanFileList(entries: scan.problems, name: { $0.name }) { problem in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(problem.name).font(.headline)
+                            Text(problem.message).foregroundStyle(.secondary)
+                        }
+                    }.frame(height: cloud.isEmpty ? 172 : 130)
+                }
+            } else if model.items.isEmpty && cloud.isEmpty {
                 Text("No supported photos or videos were found. Choose another folder or check Photos access.")
             }
-            if !model.demo {
-                Text(
-                    "Hidden items and shared albums are excluded. Only locally available Photos originals are requested unless you enable iCloud downloads."
-                )
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if model.sources?.photos == true {
+                Text("Hidden items are excluded. Check Shared Albums separately from the sidebar.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button("Choose Sources…") { model.modal = .sources }
@@ -107,6 +131,10 @@ struct AppSheet: View {
                     Text("⌘O")
                 }
                 GridRow {
+                    Text("Check shared albums")
+                    Text("⇧⌘A")
+                }
+                GridRow {
                     Text("Scan again")
                     Text("⌘R")
                 }
@@ -151,6 +179,15 @@ struct AppSheet: View {
     }
 }
 
+struct StorageGuidance: View {
+    var body: some View {
+        Text(
+            "For a full offline scan, turn off **Optimize Mac Storage** by choosing **Download Originals to this Mac** in Photos → Settings → iCloud. Check free space first and let downloads finish before scanning again."
+        )
+        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct SourcePicker: View {
     @EnvironmentObject private var model: Workspace
     @Environment(\.dismiss) private var dismiss
@@ -172,8 +209,12 @@ struct SourcePicker: View {
                         get: { cloud ?? model.settings.allowCloud }, set: { cloud = $0 })
                 )
                 .padding(.leading, 22)
-                Text("The first scan may read your full library. Downloads use storage and network data.")
-                    .font(.callout).foregroundStyle(.secondary).padding(.leading, 22)
+                if cloud ?? model.settings.allowCloud {
+                    Text("Photos may download your entire library. This uses storage and network data.")
+                        .font(.callout).foregroundStyle(.secondary).padding(.leading, 22)
+                } else {
+                    StorageGuidance().padding(.leading, 22)
+                }
             }
             Divider()
             HStack {
@@ -288,13 +329,21 @@ struct SettingsPanel: View {
                         "File and chat dates are available to choose manually. Your existing Review choices stay as you left them."
                     )
                 }
-                Section("Scanning") {
+                Section {
                     Picker("Large Videos Start At", selection: $draft.largeMB) {
                         ForEach([10, 50, 100, 250, 500, 1000, 2000, 5000], id: \.self) { mb in
                             Text((Int64(mb) * 1_000_000).storage).tag(mb)
                         }
                     }
                     Toggle("Allow Photos to download originals from iCloud", isOn: $draft.allowCloud)
+                } header: {
+                    Text("Scanning")
+                } footer: {
+                    if draft.allowCloud {
+                        Text("A scan may download your entire library. Shared Albums always uses local copies.")
+                    } else {
+                        StorageGuidance()
+                    }
                 }
                 Section {
                     HStack {

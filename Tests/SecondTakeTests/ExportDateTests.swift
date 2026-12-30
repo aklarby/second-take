@@ -4,7 +4,7 @@ import XCTest
 @testable import SecondTake
 
 final class ExportDateTests: XCTestCase {
-    private let key = "057a5832-f0b7-4b47-9d13-c9baea11bc75"
+    private let sampleMediaID = UUID().uuidString.lowercased()
 
     private func apply(
         _ records: [[String: Any]], file: String = "memories_history.json",
@@ -21,13 +21,13 @@ final class ExportDateTests: XCTestCase {
     }
 
     func testUUIDMatchesAndLeavesPhotosDateAndLocationUntouched() throws {
-        let name = "2021-04-12_\(key)-main.jpg"
+        let name = "2021-04-12_\(sampleMediaID)-main.jpg"
         var items = [Fixture.media(name), Fixture.media(name, library: true), Fixture.media("unrelated.jpg")]
         try apply(
             [
                 [
                     "Date": "2021-04-12 13:01:02 UTC", "Media Type": "Image",
-                    "Download Link": "https://example.invalid/sample/\(key.uppercased())",
+                    "Download Link": "https://example.invalid/sample/\(sampleMediaID.uppercased())",
                     "Location": "Latitude, Longitude: 20.5, -30.125",
                 ]
             ], to: &items)
@@ -60,11 +60,11 @@ final class ExportDateTests: XCTestCase {
     }
 
     func testMultipleTimesForAnIDAreNotGuessed() throws {
-        var items = [Fixture.media("\(key)-main.jpg")]
+        var items = [Fixture.media("\(sampleMediaID)-main.jpg")]
         try apply(
             [
-                ["Date": "2021-04-12 01:00:00 UTC", "Memory ID": key],
-                ["Date": "2021-04-12 02:00:00 UTC", "Memory ID": key],
+                ["Date": "2021-04-12 01:00:00 UTC", "Memory ID": sampleMediaID],
+                ["Date": "2021-04-12 02:00:00 UTC", "Memory ID": sampleMediaID],
             ], to: &items)
         XCTAssertTrue(items[0].traits.contains(.ambiguousDate))
         XCTAssertEqual(items[0].dates.count, 1)
@@ -91,8 +91,8 @@ final class ExportDateTests: XCTestCase {
         XCTAssertNil(ExportDates.filenameDate("2025-02-29_main.jpg"))
         XCTAssertNil(ExportDates.filenameDate("2026-13-10.jpg"))
         XCTAssertEqual(ExportDates.filenameDate("2024_02_29-file.jpg")?.source, .filename)
-        var items = [Fixture.media("\(key)-main.jpeg")]
-        try apply([["Media ID": key, "Date": "2021-04-12T12:34:56Z", "Location": "0, 0"]], to: &items)
+        var items = [Fixture.media("\(sampleMediaID)-main.jpeg")]
+        try apply([["Media ID": sampleMediaID, "Date": "2021-04-12T12:34:56Z", "Location": "0, 0"]], to: &items)
         XCTAssertNil(items[0].place)
         XCTAssertFalse(ExportDates.recognizes(URL(fileURLWithPath: "/folder/contacts.json")))
     }

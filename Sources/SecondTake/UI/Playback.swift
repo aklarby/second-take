@@ -154,12 +154,13 @@ struct StillPane: View {
     let item: Media
     @Binding var zoom: Double
     @Binding var offset: CGSize
+    var localOnly = false
     @State private var dragOrigin: CGSize?
     @State private var pinch: Double?
 
     var body: some View {
         GeometryReader { proxy in
-            MediaImage(item: item, pixels: zoom > 1.1 ? 4096 : 1600, fit: true)
+            MediaImage(item: item, pixels: zoom > 1.1 ? 4096 : 1600, fit: true, localOnly: localOnly)
                 .scaleEffect(zoom)
                 .offset(x: offset.width * proxy.size.width, y: offset.height * proxy.size.height)
                 .frame(width: proxy.size.width, height: proxy.size.height)

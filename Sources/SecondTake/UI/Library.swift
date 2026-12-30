@@ -143,6 +143,12 @@ struct Sidebar: View {
                 ForEach(CollectionKind.cleanup) { kind in link(kind) }
             }
             Section {
+                Button {
+                    model.modal = .shared
+                } label: {
+                    Label("Shared Albums…", systemImage: "person.2.crop.square.stack")
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }.buttonStyle(.plain).help("Check Shared Albums (⇧⌘A)")
                 Label("Dismissed", systemImage: "eye.slash").badge(model.hidden.count).tag(Destination.dismissed)
                 Label("Review Changes", systemImage: "checklist").badge(model.plan.entries.count).tag(
                     Destination.review)
@@ -166,13 +172,20 @@ struct Sidebar: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                if !(model.scan?.problems.isEmpty ?? true) {
+                if let scan = model.scan, scan.hasWarnings {
                     Button {
                         model.modal = .details
                     } label: {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        if scan.problems.isEmpty {
+                            Image(systemName: "icloud.and.arrow.down")
+                        } else {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        }
                     }
-                    .help("Some items couldn’t be scanned")
+                    .help(
+                        scan.problems.isEmpty
+                            ? "\(scan.needsCloud.count.formatted()) skipped for iCloud. Show scan details."
+                            : "Some items couldn’t be scanned. Show scan details.")
                 }
                 Button {
                     if let current = model.sources { model.start(current) }
@@ -362,16 +375,21 @@ struct GridBrowser: View {
 
     private var empty: some View {
         let filtered = model.filter != nil || !model.search.isEmpty
+        let partial = model.scan?.hasWarnings == true && model.selected.category != nil
         return ContentUnavailableView {
             Label(
-                filtered ? "No Results" : "No \(model.selected.title)",
-                systemImage: filtered ? "magnifyingglass" : "checkmark.circle")
+                filtered ? "No Results" : (partial ? "No Results in Scanned Items" : "No \(model.selected.title)"),
+                systemImage: filtered ? "magnifyingglass" : (partial ? "info.circle" : "checkmark.circle"))
         } description: {
-            Text(
-                filtered
-                    ? "Try changing your search or media filter."
-                    : (model.selected.category?.detail ?? "Groups you dismiss will appear here."))
+            if filtered {
+                Text("Try changing your search or media filter.")
+            } else if partial {
+                Text("These results only cover the items Second Take could analyze.")
+            } else {
+                Text(model.selected.category?.detail ?? "Groups you dismiss will appear here.")
+            }
         } actions: {
+            if partial && !filtered { Button("Scan Details…") { model.modal = .details } }
             if filtered {
                 Button("Clear Filters") {
                     model.search = ""

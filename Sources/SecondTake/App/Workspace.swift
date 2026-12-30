@@ -362,7 +362,7 @@ final class Workspace: ObservableObject {
         rebuild()
         showMatches()
         remember()
-        if result.items.isEmpty || !result.problems.isEmpty { modal = .details }
+        if result.items.isEmpty || result.hasWarnings { modal = .details }
     }
 
     func togglePause() {

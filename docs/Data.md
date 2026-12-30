@@ -2,7 +2,11 @@
 
 ## What a scan reads
 
-Photos access starts when you scan a source that includes Photos. PhotoKit supplies the assets the system makes available from the user library. Hidden items and shared albums are excluded. The cloud download preference defaults to off. Folder scans skip hidden entries, package contents and symbolic links. Select Photos as a source instead of opening a library package.
+Photos access starts when you choose a scan that includes Photos or choose Check Shared Albums. Normal duplicate scans request the user library through PhotoKit and exclude hidden items and Shared Albums. The cloud download preference defaults to off. Photos requests that specifically require network access are counted separately in progress and Scan Details. Other failures keep their original explanations. Folder scans skip hidden entries, package contents and symbolic links. Select Photos as a source instead of opening a library package.
+
+The read-only Shared Albums check fetches visible shared albums and the main library separately. Every preview, playback and original request in this check disables network access regardless of the scan preference. Second Take never imports an album item. Shared identifiers are kept outside the normal scan and review, and review validation rejects shared assets. The sample uses generated files only.
+
+The check stores a bounded set of derived preview signatures in memory until the sheet closes. Check Again reads current memberships, reuses signatures only for unchanged items and retries missing previews. Shared album membership and reports are not written to the scan cache or review history. The app’s normal in-memory thumbnail cache may retain recently displayed images until eviction, clearing the cache or quitting.
 
 Analysis uses Apple frameworks on the Mac. Second Take has no account, analytics or upload service. Optional original downloads and subsequent library sync are managed by Photos. Scanning a folder on a network drive or through a cloud file provider can also involve that provider.
 

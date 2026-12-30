@@ -341,3 +341,10 @@ final class PhotoRequest<Value>: @unchecked Sendable {
         current?.resume(with: result)
     }
 }
+
+#if compiler(<6.4)
+    // The macOS 27 SDK names the animation bit that PhotoKit has returned since macOS 10.15.
+    extension PHAssetMediaSubtype {
+        fileprivate static var photoAnimation: Self { Self(rawValue: 1 << 6) }
+    }
+#endif

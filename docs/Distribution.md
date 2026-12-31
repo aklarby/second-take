@@ -20,7 +20,7 @@ The build verifies the pinned [Sparkle](https://sparkle-project.org/documentatio
 
 The first updater build is 1.1.2 (build 4). Install it once by hand over 1.1.1. On the second launch, Sparkle asks about automatic checks. **Second Take → Automatically Check for Updates** changes this preference. When enabled, Sparkle checks about once a day while the app is running. Users approve each installation. Profiling and package installers are disabled.
 
-The app reads [appcast.xml](https://aklarby.github.io/memories/appcast.xml) from GitHub Pages. The feed contains the app identifier, build number, display version, minimum macOS version, plain-text notes and a signed DMG URL for a specific release tag. Sparkle verifies the feed and the download before unpacking it. The first publication activates the feed.
+The app reads [appcast.xml](https://aklarby.github.io/second-take/appcast.xml) from GitHub Pages. The feed contains the app identifier, build number, display version, minimum macOS version, plain-text notes and a signed DMG URL for a specific release tag. Sparkle verifies the feed and the download before unpacking it. The first publication activates the feed.
 
 ## Prepare the signing Mac
 

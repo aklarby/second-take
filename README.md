@@ -56,6 +56,8 @@ To keep a copy, [open the shared album in Photos](https://support.apple.com/en-u
 
 Choose **Scan Photos Library** for your Mac’s system Photos library. To include folders or an export, use **Choose Sources**. Select Photos and the unzipped export together to compare across both. Include the export’s JSON folder if you have it.
 
+The first time you choose Photos or Shared Albums, macOS asks for access. Choose **Allow Full Access** to compare your whole library. If you previously declined, open **System Settings → Privacy & Security → Photos**, allow Second Take and try again. If access already appears enabled but the app can’t confirm it, quit any older copies and open the [latest signed version](https://github.com/aklarby/second-take/releases/latest/download/SecondTake.dmg). Folder scans and the sample library work without Photos access.
+
 The first duplicate scan reads originals and can take a while on a large library. Photos downloads from iCloud are off by default. You can pause or cancel during analysis. When you scan again, Second Take checks for changes and reuses completed work.
 
 For a full offline scan with iCloud Photos, check that you have enough free space. In [Photos → Settings → iCloud](https://support.apple.com/en-euro/guide/photos/phtf5e48489c/mac), choose **Download Originals to this Mac** to turn off **Optimize Mac Storage**. Leave iCloud Photos enabled and wait for the downloads to finish. You can keep optimization on and run a partial scan if space is tight. Second Take leaves your Photos settings alone.

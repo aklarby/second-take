@@ -96,4 +96,12 @@ struct Notice: Identifiable {
     var id = UUID()
     var title: String
     var message: String
+    var opensPhotosSettings = false
+
+    static func forError(_ error: Error, title: String = "Second Take") -> Notice {
+        let permission = error as? PhotosPermissionError
+        return Notice(
+            title: permission?.title ?? title, message: error.localizedDescription,
+            opensPhotosSettings: permission == .denied)
+    }
 }

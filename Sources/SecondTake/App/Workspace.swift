@@ -275,7 +275,7 @@ final class Workspace: ObservableObject {
     }
 
     private func fail(_ error: Error) {
-        notice = Notice(title: "Second Take", message: error.localizedDescription)
+        notice = .forError(error)
     }
 
     private func startJob(_ label: String) -> UUID {

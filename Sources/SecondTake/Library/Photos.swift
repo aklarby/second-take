@@ -4,13 +4,49 @@ import CryptoKit
 import Photos
 import UniformTypeIdentifiers
 
+enum PhotosPermissionError: LocalizedError, Sendable {
+    case denied, restricted, unavailable
+
+    var title: String {
+        switch self {
+        case .denied: "Allow Photos Access"
+        case .restricted: "Photos Access Is Restricted"
+        case .unavailable: "Couldn’t Confirm Photos Access"
+        }
+    }
+
+    var errorDescription: String? {
+        switch self {
+        case .denied:
+            "In System Settings, go to Privacy & Security → Photos and allow Second Take. Then try again."
+        case .restricted:
+            "Screen Time or a device policy may be limiting Photos access on this Mac. You can still scan a folder."
+        case .unavailable:
+            "macOS didn’t confirm access. Quit Second Take and reopen the latest version, or choose a folder to scan."
+        }
+    }
+}
+
 enum PhotosAccess {
-    static func authorize() async throws {
-        let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-        guard status == .authorized || status == .limited else {
-            throw AppIssue(
-                "Photos access is off. Allow Second Take in System Settings → Privacy & Security → Photos, or scan a folder."
-            )
+    @MainActor @discardableResult
+    static func authorize(
+        status: () -> PHAuthorizationStatus = { PHPhotoLibrary.authorizationStatus(for: .readWrite) },
+        request: () async -> PHAuthorizationStatus = { await PHPhotoLibrary.requestAuthorization(for: .readWrite) }
+    ) async throws -> PHAuthorizationStatus {
+        try Task.checkCancellation()
+        var access = status()
+        if access == .notDetermined {
+            access = await request()
+            try Task.checkCancellation()
+            // macOS may decline to show a prompt without recording a user decision.
+            if access == .denied || access == .notDetermined { access = status() }
+        }
+        switch access {
+        case .authorized, .limited: return access
+        case .denied: throw PhotosPermissionError.denied
+        case .restricted: throw PhotosPermissionError.restricted
+        case .notDetermined: throw PhotosPermissionError.unavailable
+        @unknown default: throw PhotosPermissionError.unavailable
         }
     }
 

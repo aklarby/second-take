@@ -41,6 +41,20 @@ struct SecondTakeApp: App {
     func applicationWillTerminate(_ notification: Notification) { workspace?.shutdown() }
 }
 
+enum PhotosSettings {
+    @MainActor static func open() {
+        let settings = NSWorkspace.shared
+        if let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Photos"),
+            settings.open(pane)
+        {
+            return
+        }
+        if let app = settings.urlForApplication(withBundleIdentifier: "com.apple.systempreferences") {
+            settings.open(app)
+        }
+    }
+}
+
 struct RootView: View {
     @EnvironmentObject private var model: Workspace
     var body: some View {
@@ -61,7 +75,14 @@ struct RootView: View {
         ) { modal in AppSheet(modal: modal).environmentObject(model) }
         .modifier(Confirmation())
         .alert(item: $model.notice) { problem in
-            Alert(title: Text(problem.title), message: Text(problem.message), dismissButton: .default(Text("OK")))
+            if problem.opensPhotosSettings {
+                return Alert(
+                    title: Text(problem.title), message: Text(problem.message),
+                    primaryButton: .default(Text("Open System Settings")) { PhotosSettings.open() },
+                    secondaryButton: .cancel())
+            }
+            return Alert(
+                title: Text(problem.title), message: Text(problem.message), dismissButton: .default(Text("OK")))
         }
         .onExitCommand { if model.focused != nil { model.focused = nil } }
     }

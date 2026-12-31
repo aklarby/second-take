@@ -6,9 +6,8 @@ struct SharedCheck: Sendable {
 
     func run(previous: [String: Media], previews: SharedPreviewCache) async throws -> SharedReport {
         await progress(.init(label: "Reading Shared Albums"))
-        try await PhotosAccess.authorize()
+        let limited = try await PhotosAccess.authorize() == .limited
         try Task.checkCancellation()
-        let limited = PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited
         let catalog = try PhotosAccess.sharedCatalog()
         guard !catalog.items.isEmpty else {
             return SharedReport(albums: catalog.albums, rows: [], checked: 0, total: 0, limited: limited)

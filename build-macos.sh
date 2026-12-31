@@ -57,6 +57,8 @@ if [[ $universal == 1 ]]; then
 fi
 cp -X Resources/Info.plist "$app/Contents/"
 plutil -lint "$app/Contents/Info.plist"
+purpose="$(plutil -extract NSPhotoLibraryUsageDescription raw -expect string -o - "$app/Contents/Info.plist")"
+[[ -n "$purpose" ]] || { echo "Missing Photos usage description." >&2; exit 1; }
 cp -X Resources/Summer.png "$app/Contents/Resources/"
 cp -X LICENSE "$app/Contents/Resources/SecondTake-LICENSE"
 swift Tools/DrawIcon.swift "$stage/SecondTake.iconset"
@@ -66,8 +68,19 @@ umask 022
 
 signature=(--force --sign "$identity")
 if [[ "$identity" != - ]]; then signature+=(--timestamp); fi
-codesign "${signature[@]}" --options runtime "$app"
+codesign "${signature[@]}" --options runtime --entitlements Resources/SecondTake.entitlements "$app"
 codesign --verify --deep --strict "$app"
+# Gatekeeper and notarization do not check whether PhotoKit can prompt the user.
+architectures="$(lipo -archs "$executable")"
+photos='com\.apple\.security\.personal-information\.photos-library'
+for cpu in $architectures; do
+    codesign --display --arch "$cpu" --xml --entitlements - "$app" > "$stage/signed.plist"
+    if [[ ! -s "$stage/signed.plist" ]] ||
+        [[ "$(plutil -extract "$photos" raw -expect bool -o - "$stage/signed.plist")" != true ]]; then
+        echo "Missing Photos Library entitlement for $cpu." >&2
+        exit 1
+    fi
+done
 if [[ $make_dmg == 0 ]]; then
     if [[ -e "Second Take.app" || -L "Second Take.app" ]]; then
         [[ ! -L "Second Take.app" && "$(plutil -extract CFBundleIdentifier raw "Second Take.app/Contents/Info.plist")" == com.aklarby.SecondTake ]] ||

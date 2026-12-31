@@ -4,7 +4,7 @@ import SwiftUI
 private final class AlbumSession: ObservableObject {
     @Published var note = ProgressNote(label: "Reading Shared Albums")
     @Published var report: SharedReport?
-    @Published var problem: String?
+    @Published var problem: Notice?
     @Published var attempt = UUID()
     private let previews = SharedPreviewCache()
 
@@ -23,7 +23,9 @@ private final class AlbumSession: ObservableObject {
             try Task.checkCancellation()
             if token == attempt { report = result }
         } catch {
-            if !Task.isCancelled && token == attempt { problem = error.localizedDescription }
+            if !Task.isCancelled && token == attempt {
+                problem = .forError(error, title: "Couldn’t Check Shared Albums")
+            }
         }
     }
 
@@ -70,9 +72,13 @@ struct SharedAlbumsView: View {
                 }
             } else if let problem = session.problem {
                 ContentUnavailableView {
-                    Label("Couldn’t Check Shared Albums", systemImage: "person.2.crop.square.stack")
+                    Label(problem.title, systemImage: "person.2.crop.square.stack")
                 } description: {
-                    Text(problem)
+                    Text(problem.message)
+                } actions: {
+                    if problem.opensPhotosSettings {
+                        Button("Open System Settings") { PhotosSettings.open() }
+                    }
                 }
             } else {
                 loading

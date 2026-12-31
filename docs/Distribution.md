@@ -12,6 +12,8 @@ Run `./build-macos.sh --dmg` for a universal preview image. Its filename ends in
 
 Build from a clean export of the reviewed commit. The build strips debug paths, verifies the Intel and Apple silicon slices and packages the executable, icon, sample sheet, license and app metadata. Keep signing keys, credentials, notarization logs and user libraries outside the source tree.
 
+The hardened app needs the [Photos Library entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.personal-information.photos-library) to request access. The build checks the usage description and verifies the embedded entitlement on every signed architecture before it creates the disk image. Notarization alone does not exercise the permission prompt. Test the initial request with a disposable library. Use the same Developer ID for updates so macOS can recognize the app.
+
 Set `DEVELOPER_ID` to the full name of your Developer ID Application certificate and `NOTARY_PROFILE` to your existing notarytool Keychain profile. The certificate holder and team are visible in a signed download. See [Apple’s notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
 ```sh

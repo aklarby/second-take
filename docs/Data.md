@@ -10,6 +10,10 @@ The check stores a bounded set of derived preview signatures in memory until the
 
 Analysis uses Apple frameworks on the Mac. Second Take has no account, analytics or upload service. Optional original downloads and subsequent library sync are managed by Photos. Scanning a folder on a network drive or through a cloud file provider can also involve that provider.
 
+## Software updates
+
+Update checks contact GitHub for a signed version list. GitHub receives ordinary web request information, including your IP address and app version. The updater sends no photos, filenames or review decisions. Choose **Second Take → Automatically Check for Updates** to turn daily checks on or off. This setting is independent of iCloud downloads.
+
 ## What is saved locally
 
 | Location | Contents |

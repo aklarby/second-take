@@ -24,6 +24,10 @@ Open **SecondTake.dmg**, drag **Second Take** into **Applications**, and open th
 
 Compare your Photos library, Finder folders and unzipped Snapchat exports on your Mac. Second Take has no account or upload service. iCloud downloads are off by default, and you review changes before they’re applied.
 
+Choose **Second Take → Check for Updates…** to read release notes and install a newer version.
+You can opt into daily checks in the same menu. You approve each installation.
+If your copy has no update menu, install Second Take 1.1.2 or later once from the download link above.
+
 ## Start with the sample
 
 Open **Second Take** and click **Explore Sample Library**. No Photos permission is needed.
@@ -107,7 +111,7 @@ Similar Shots initially compares a 90-second window. Widen the window, change se
 
 ## Build
 
-The deployment target is macOS 14. Use a Mac with current Xcode and Swift 5.10 or newer. Open `Package.swift` in Xcode or use Terminal. The app has no third-party package dependencies.
+The deployment target is macOS 14. Use a Mac with current Xcode and Swift 5.10 or newer. Open `Package.swift` in Xcode or use Terminal. The Mac packaging script downloads and verifies [Sparkle](https://sparkle-project.org/) on the first build. SwiftPM tests run without the updater.
 
 ```sh
 swift test

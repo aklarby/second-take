@@ -4,12 +4,18 @@ import SwiftUI
 struct SecondTakeApp: App {
     @NSApplicationDelegateAdaptor(ApplicationDelegate.self) var delegate
     @StateObject private var model = Workspace()
+    #if SPARKLE
+        @StateObject private var updates = AppUpdates()
+    #endif
     var body: some Scene {
         Window("Second Take", id: "main") {
             RootView()
                 .frame(minWidth: 860, minHeight: 580)
                 .environmentObject(model)
                 .onAppear {
+                    #if SPARKLE
+                        updates.workspace = model
+                    #endif
                     delegate.workspace = model
                     if CommandLine.arguments.contains("--sample"), model.sources == nil {
                         model.start(Sources(demo: true))
@@ -18,6 +24,9 @@ struct SecondTakeApp: App {
         }
         .defaultSize(width: 1200, height: 790)
         .commands {
+            #if SPARKLE
+                UpdateCommands(updates: updates, busy: model.busy)
+            #endif
             SidebarCommands()
             ApplicationCommands(model: model)
         }

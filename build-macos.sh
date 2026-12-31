@@ -25,13 +25,19 @@ done
 if [[ "$configuration" == debug && ( "$make_dmg" == 1 || "$identity" != - ) ]]; then usage; fi
 
 mkdir -p .build
-stage="$(mktemp -d "$PWD/.build/pack.XXXXXXXX")"
+# Finder metadata on synced folders can invalidate nested code signatures.
+pack_root="${TMPDIR:-/tmp}"
+stage="$(mktemp -d "$pack_root/second-take-pack.XXXXXXXX")"
 cleanup_stage() {
-    case "$stage" in "$PWD"/.build/pack.????????) rm -rf -- "$stage" ;; esac
+    case "$stage" in "$pack_root"/second-take-pack.????????) rm -rf -- "$stage" ;; esac
 }
 trap cleanup_stage EXIT
 
-build=(swift build -c "$configuration" --product SecondTake)
+source ./sparkle.sh
+prepare_sparkle "$stage/sparkle"
+sparkle_flags=(-Xswiftc -DSPARKLE -Xswiftc "-F$stage/sparkle" -Xlinker "-F$stage/sparkle"
+               -Xlinker -rpath -Xlinker @executable_path/../Frameworks)
+build=(swift build -c "$configuration" --product SecondTake "${sparkle_flags[@]}")
 if [[ $universal == 1 ]]; then build+=(--arch arm64 --arch x86_64); fi
 "${build[@]}"
 binary="$("${build[@]}" --show-bin-path)/SecondTake"
@@ -63,13 +69,18 @@ cp -X Resources/Summer.png "$app/Contents/Resources/"
 cp -X LICENSE "$app/Contents/Resources/SecondTake-LICENSE"
 swift Tools/DrawIcon.swift "$stage/SecondTake.iconset"
 iconutil -c icns "$stage/SecondTake.iconset" -o "$app/Contents/Resources/SecondTake.icns"
+embed_sparkle "$stage/sparkle" "$app/Contents" "$identity"
 chmod -R a+rX,go-w "$stage/image"
 umask 022
 
 signature=(--force --sign "$identity")
 if [[ "$identity" != - ]]; then signature+=(--timestamp); fi
-codesign "${signature[@]}" --options runtime --entitlements Resources/SecondTake.entitlements "$app"
+# Ad hoc builds cannot use library validation with an embedded framework.
+app_sign=("${signature[@]}")
+if [[ "$identity" != - ]]; then app_sign+=(--options runtime); fi
+codesign "${app_sign[@]}" --entitlements Resources/SecondTake.entitlements "$app"
 codesign --verify --deep --strict "$app"
+verify_sparkle "$app/Contents" "$executable"
 # Gatekeeper and notarization do not check whether PhotoKit can prompt the user.
 architectures="$(lipo -archs "$executable")"
 photos='com\.apple\.security\.personal-information\.photos-library'

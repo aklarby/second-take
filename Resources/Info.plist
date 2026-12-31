@@ -9,8 +9,17 @@
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>Second Take</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.1.1</string>
-    <key>CFBundleVersion</key><string>3</string>
+    <key>CFBundleShortVersionString</key><string>1.1.2</string>
+    <key>CFBundleVersion</key><string>4</string>
+    <key>SUFeedURL</key><string>https://aklarby.github.io/second-take/appcast.xml</string>
+    <key>SUPublicEDKey</key><string>RR9Zfz4MvozLgP7p/a/FAuzemzLcPQL5T9qIkBOQCt0=</string>
+    <key>SURequireSignedFeed</key><true/>
+    <key>SURequireFeedBundleIdentifier</key><true/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
+    <key>SUAllowsPackageUpdates</key><false/>
+    <key>SUEnableSystemProfiling</key><false/>
+    <key>SUAllowsAutomaticUpdates</key><false/>
+    <key>SUScheduledCheckInterval</key><integer>86400</integer>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>

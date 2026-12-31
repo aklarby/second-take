@@ -7,10 +7,13 @@
 !/Package.swift
 !/README.md
 !/build-macos.sh
+!/sparkle.sh
+!/release-macos.sh
 
 !/.github/
 !/.github/workflows/
 !/.github/workflows/test.yml
+!/.github/workflows/updates.yml
 
 !/Resources/
 !/Resources/Info.plist

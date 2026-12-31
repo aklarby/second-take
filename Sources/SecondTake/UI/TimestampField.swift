@@ -5,6 +5,7 @@ import SwiftUI
 /// control for the whole timestamp so changing the day keeps the seconds.
 struct TimestampField: NSViewRepresentable {
     @Binding var date: Date
+    var timeZone: TimeZone = .current
 
     func makeCoordinator() -> Coordinator { Coordinator($date) }
 
@@ -12,6 +13,7 @@ struct TimestampField: NSViewRepresentable {
         let picker = NSDatePicker()
         picker.datePickerStyle = .textFieldAndStepper
         picker.datePickerElements = [.yearMonthDay, .hourMinuteSecond]
+        picker.timeZone = timeZone
         picker.dateValue = date
         picker.target = context.coordinator
         picker.action = #selector(Coordinator.change(_:))
@@ -21,6 +23,7 @@ struct TimestampField: NSViewRepresentable {
 
     func updateNSView(_ picker: NSDatePicker, context: Context) {
         context.coordinator.date = $date
+        if picker.timeZone != timeZone { picker.timeZone = timeZone }
         if picker.dateValue != date { picker.dateValue = date }
     }
 

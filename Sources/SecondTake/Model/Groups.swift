@@ -55,6 +55,10 @@ struct Match: Identifiable, Codable, Equatable, Sendable {
     let kind: CollectionKind
     let ids: [String]
     let reason: String
+    // A decision to keep everything survives date, album and favorite edits.
+    // A destructive proposal still has to match the entire reviewed revision.
+    private let keptOriginals: String?
+    var dismissalID: String { keptOriginals ?? id }
     /// Playback start for the longer video in a clip comparison.
     var offsets: [String: Double] = [:]
 
@@ -62,6 +66,12 @@ struct Match: Identifiable, Codable, Equatable, Sendable {
         self.kind = kind
         ids = members.map(\.id)
         id = fingerprint(([kind.rawValue] + members.map(\.revision).sorted()).joined(separator: "\u{1E}"))
+        if members.count > 1 && members.allSatisfy(\.verified) {
+            let originals = members.map { "\($0.id.utf8.count):\($0.id)\($0.digest ?? "")" }.sorted()
+            keptOriginals = fingerprint((["kept", kind.rawValue] + originals).joined(separator: "\u{1E}"))
+        } else {
+            keptOriginals = nil
+        }
         self.reason = reason
         self.offsets = offsets
     }

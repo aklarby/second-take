@@ -81,7 +81,7 @@ struct AppSheet: View {
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                Button("Choose Sources…") { model.modal = .sources }
+                Button("Choose Sources…") { model.modal = .sources }.disabled(model.busy)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
@@ -116,7 +116,7 @@ struct AppSheet: View {
             }
             HStack {
                 Spacer()
-                Button(result.hasWrites && !model.demo ? "Refresh Library" : "Done") { dismiss() }
+                Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
             }
         }.padding(26).frame(width: 470)
@@ -144,7 +144,7 @@ struct AppSheet: View {
                 }
                 GridRow {
                     Text("Previous or next group")
-                    Text("↑  ↓")
+                    Text("←  →  or  ↑  ↓")
                 }
                 GridRow {
                     Text("Show or hide inspector")
@@ -155,8 +155,20 @@ struct AppSheet: View {
                     Text("Space")
                 }
                 GridRow {
-                    Text("Review this choice")
-                    Text("Return")
+                    Text("Keep the left or right copy")
+                    Text("1  or  2")
+                }
+                GridRow {
+                    Text("Skip for now")
+                    Text("S")
+                }
+                GridRow {
+                    Text("Keep and dismiss")
+                    Text("K")
+                }
+                GridRow {
+                    Text("Mark for removal in Clean Up")
+                    Text("Delete")
                 }
                 GridRow {
                     Text("View saved choices")

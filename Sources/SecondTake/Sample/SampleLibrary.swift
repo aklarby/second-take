@@ -67,7 +67,12 @@ struct SampleLibrary {
             let original = root.appendingPathComponent("Camera/\(name).jpg")
             try Self.jpeg(photo, to: original, date: date)
             if [0, 3, 4, 5, 8].contains(index) {
-                let destination = index == 5 ? "Snapchat/2022-02-20_\(memoryID)-main.jpg" : "Downloads/\(name) copy.jpg"
+                let destination =
+                    switch index {
+                    case 5: "Snapchat/2022-02-20_\(memoryID)-main.jpg"
+                    case 8: "Downloads/2021-09-11_Hillside.jpg"
+                    default: "Downloads/\(name) copy.jpg"
+                    }
                 try FileManager.default.copyItem(at: original, to: root.appendingPathComponent(destination))
             }
             if index == 4 {

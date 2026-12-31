@@ -4,33 +4,65 @@ import SwiftUI
 @MainActor
 final class Workspace: ObservableObject {
     @Published var sources: Sources?
-    @Published var scan: Scan?
+    @Published var scan: Scan? { didSet { cachedSummary = nil } }
     @Published var section: Destination? = .collection(.duplicates) {
         didSet {
             guard section != oldValue else { return }
+            message = nil
+            lastChoice = nil
+            if let oldValue, oldValue != .review, section == .review {
+                lastBrowse = BrowsePosition(
+                    section: oldValue, search: search, filter: filter, sort: sort, anchor: anchor,
+                    index: visible.firstIndex { $0.id == anchor })
+            }
             focused = nil
-            search = ""
-            filter = nil
-            sort = section == .collection(.large) ? .largest : .newest
+            let returning = oldValue == .review && lastBrowse?.section == section ? lastBrowse : nil
+            moving = true
+            search = returning?.search ?? ""
+            filter = returning?.filter
+            sort = returning?.sort ?? (section == .collection(.large) ? .largest : .newest)
+            anchor = returning?.anchor
+            moving = false
             refresh()
         }
     }
     @Published var visible: [Match] = []
-    @Published var focused: Match?
-    @Published var plan = ReviewPlan()
-    @Published var summary = ReviewSummary()
+    @Published var focused: Match? {
+        didSet {
+            if focused == nil { sequence = [] }
+            if let focused, selected.category != nil { anchor = focused.id }
+        }
+    }
+    // Keep the original ordering while comparing, even when Keep Both
+    // removes an item from the grid. Back can revisit that decision.
+    var sequence = [Match]() { didSet { visited = [] } }
+    var visited = [Int]()
+    var anchor: String?
+    var lastBrowse: BrowsePosition?
+    private var moving = false
+    var lastChoice: PreviousChoice?
+    @Published var plan = ReviewPlan() { didSet { cachedSummary = nil } }
+    private var cachedSummary: ReviewSummary?
+    var summary: ReviewSummary {
+        if let cachedSummary { return cachedSummary }
+        let value = ReviewSummary(plan, items: items)
+        cachedSummary = value
+        return value
+    }
     @Published var reserved = Set<String>()
     @Published var staged = [String: Decision]()
     @Published var counts = [CollectionKind: Int]()
     @Published var hidden = [Match]()
     @Published var settings = Settings.read()
-    @Published var search = "" { didSet { if oldValue != search { refresh() } } }
-    @Published var filter: MediaKind? { didSet { if oldValue != filter { refresh() } } }
-    @Published var sort: SortBy = .newest { didSet { if oldValue != sort { refresh() } } }
+    @Published var search = "" { didSet { if !moving && oldValue != search { refresh() } } }
+    @Published var filter: MediaKind? { didSet { if !moving && oldValue != filter { refresh() } } }
+    @Published var sort: SortBy = .newest { didSet { if !moving && oldValue != sort { refresh() } } }
     @Published var modal: Modal?
     @Published var notice: Notice?
     @Published var report: ChangeReport?
-    @Published var progress: ProgressNote?
+    @Published var progress: ProgressNote? {
+        didSet { if progress == nil { inPlace = false } }
+    }
     @Published var isApplying = false
     @Published var paused = false
     @Published var confirmApply = false
@@ -44,18 +76,20 @@ final class Workspace: ObservableObject {
     var items: [String: Media] { scan?.items ?? [:] }
     var busy: Bool { progress != nil }
     private var history = History()
-    private var dismissed = Set<String>()
+    var dismissed = Set<String>()
     private var runID = UUID()
     private var job: Task<Void, Never>?
     private var pause = PauseControl()
     private var sample: SampleLibrary?
     private var clearMessage: Task<Void, Never>?
-    private var needsNewScan = false
+    private let historyFile: URL
+    @Published var inPlace = false
     private var batchSuggestions = [String: Decision]()
     private var suggestionsFor: Settings?
 
-    init() {
-        do { history = try History.load() } catch {
+    init(historyFile: URL = History.url) {
+        self.historyFile = historyFile
+        do { history = try History.load(from: historyFile) } catch {
             notice = .init(title: "Couldn’t load previous decisions", message: error.localizedDescription)
         }
     }
@@ -68,7 +102,7 @@ final class Workspace: ObservableObject {
         if let first = CollectionKind.allCases.first(where: { counts[$0, default: 0] > 0 }) {
             section = .collection(first)
         } else {
-            section = hidden.isEmpty ? .collection(.duplicates) : .dismissed
+            section = .collection(.duplicates)
         }
     }
 
@@ -79,7 +113,7 @@ final class Workspace: ObservableObject {
         }
         var list: [Match]
         switch selected {
-        case .collection(let kind): list = scan.results[kind].filter { !dismissed.contains($0.id) }
+        case .collection(let kind): list = scan.results[kind].filter { !isDismissed($0) }
         case .dismissed: list = hidden
         case .review: list = plan.entries.map(\.match)
         }
@@ -111,150 +145,81 @@ final class Workspace: ObservableObject {
             }.map(\.0)
         }
         visible = list
+        refreshSuggestions()
+    }
+
+    private func refreshSuggestions() {
         if selected == .collection(.duplicates) {
+            guard let scan else {
+                ready = []
+                return
+            }
             if suggestionsFor != settings {
                 batchSuggestions.removeAll(keepingCapacity: true)
-                for match in scan.results[.duplicates] {
-                    let group = members(match)
-                    let suggestion = Decision(match, members: group, settings: settings)
-                    if suggestion.readyForBatch(group) { batchSuggestions[match.id] = suggestion }
-                }
+                for match in scan.results[.duplicates] { cacheSuggestion(match) }
                 suggestionsFor = settings
             }
-            ready = list.compactMap { reserved.isDisjoint(with: $0.ids) ? batchSuggestions[$0.id] : nil }
+            ready = visible.compactMap { reserved.isDisjoint(with: $0.ids) ? batchSuggestions[$0.id] : nil }
         } else {
             ready = []
         }
     }
 
-    private func rebuild() {
-        summary = ReviewSummary(plan, items: items)
+    private func cacheSuggestion(_ match: Match) {
+        let group = members(match)
+        let decision = Decision(match, members: group, settings: settings)
+        if decision.readyForBatch(group) { batchSuggestions[match.id] = decision }
+    }
+
+    private func replaceResults(_ revised: Scan, changed: Set<String>) {
+        let previous = scan?.results[.duplicates] ?? []
+        scan = revised
+        guard suggestionsFor == settings else { return }
+        // Reconsider shortened groups even if the only changed member was
+        // removed. Unrelated groups keep their already-validated suggestions.
+        var affected = Set<String>()
+        for group in previous where !changed.isDisjoint(with: group.ids) {
+            batchSuggestions[group.id] = nil
+            affected.formUnion(group.ids)
+        }
+        for group in revised.results[.duplicates] where !affected.isDisjoint(with: group.ids) {
+            cacheSuggestion(group)
+        }
+    }
+
+    func updatePlan(refreshing: Bool = false) {
         reserved = plan.touched
         staged = Dictionary(plan.entries.map { ($0.id, $0) }, uniquingKeysWith: { _, later in later })
+        guard !refreshing else { return }
+        if selected == .review { visible = plan.entries.map(\.match) }
+        refreshSuggestions()
+    }
+
+    func rebuild() {
         var totals = [CollectionKind: Int]()
         var skipped = [Match]()
         for kind in CollectionKind.allCases {
             let matches = scan?.results[kind] ?? []
-            let rows = matches.filter { dismissed.contains($0.id) }
+            let rows = matches.filter(isDismissed)
             totals[kind] = matches.count - rows.count
             skipped += rows
         }
         counts = totals
         hidden = skipped
+        updatePlan(refreshing: true)
         refresh()
-    }
-
-    func show(_ match: Match) {
-        guard !busy else { return }
-        focused = match
-        if selected == .dismissed { showInfo = false }
-    }
-
-    func navigate(_ delta: Int) {
-        guard let focused, let index = visible.firstIndex(where: { $0.id == focused.id }),
-            visible.indices.contains(index + delta)
-        else { return }
-        show(visible[index + delta])
-    }
-
-    private func advance(after group: Match) {
-        guard focused != nil else { return }
-        if selected != .review, let index = visible.firstIndex(where: { $0.id == group.id }),
-            let next = visible.dropFirst(index + 1).first(where: { reserved.isDisjoint(with: $0.ids) })
-        {
-            focused = next
-        } else {
-            focused = nil
-        }
-    }
-
-    func stage(_ decision: Decision, thenReview: Bool = true) {
-        do {
-            try plan.stage(decision, items: items)
-            rebuild()
-            remember()
-            if thenReview {
-                focused = nil
-                section = .review
-            } else {
-                advance(after: decision.match)
-                status("Choice saved. Review changes before applying them.")
-            }
-        } catch { fail(error) }
-    }
-
-    func stageReady() {
-        guard !ready.isEmpty else { return }
-        do {
-            try plan.append(ready, items: items)
-            openReview()
-        } catch { fail(error) }
-    }
-
-    func reviewRemovals(_ selected: Set<String>) {
-        guard !selected.isEmpty else { return }
-        do {
-            let groups = visible.filter { selected.contains($0.id) }
-            guard groups.count == selected.count else { throw AppIssue("Review the current selection and try again.") }
-            try plan.addRemovals(groups, items: items)
-            openReview()
-        } catch { fail(error) }
-    }
-
-    private func openReview() {
-        focused = nil
-        section = .review
-        rebuild()
-        remember()
-    }
-
-    func unstage(_ match: Match) {
-        plan.entries.removeAll { $0.id == match.id }
-        if selected == .review { focused = nil }
-        rebuild()
-        remember()
-    }
-
-    func clearPlan() {
-        plan = ReviewPlan()
-        focused = nil
-        rebuild()
-        remember()
-    }
-
-    func dismiss(_ group: Match) {
-        advance(after: group)
-        dismissed.insert(group.id)
-        plan.entries.removeAll { $0.id == group.id }
-        rebuild()
-        remember()
-        status("Moved to Dismissed")
-    }
-
-    func restore(_ group: Match) {
-        dismissed.remove(group.id)
-        focused = nil
-        rebuild()
-        remember()
-    }
-
-    func restoreAll() {
-        dismissed.subtract(hidden.map(\.id))
-        focused = nil
-        rebuild()
-        remember()
     }
 
     func remember() {
         guard let sources, !sources.demo else { return }
         history.dismissed = dismissed
         history.savePlan(plan, for: sources)
-        do { try history.save() } catch { fail(error) }
+        do { try history.save(to: historyFile) } catch { fail(error) }
     }
 
     func forgetHistory() throws {
         let cleared = History()
-        try cleared.save()
+        try cleared.save(to: historyFile)
         history = cleared
         if !demo {
             dismissed.removeAll()
@@ -265,20 +230,26 @@ final class Workspace: ObservableObject {
         objectWillChange.send()
     }
 
-    func status(_ text: String) {
+    func status(_ text: String, undo: PreviousChoice? = nil) {
+        lastChoice = undo
         clearMessage?.cancel()
         message = text
         clearMessage = Task {
             try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { message = nil }
+            if !Task.isCancelled {
+                message = nil
+                lastChoice = nil
+            }
         }
     }
 
-    private func fail(_ error: Error) {
+    func fail(_ error: Error) {
         notice = .forError(error)
     }
 
-    private func startJob(_ label: String) -> UUID {
+    private func startJob(_ label: String, inPlace: Bool = false) -> UUID {
+        self.inPlace = inPlace
+        lastChoice = nil
         let token = UUID()
         runID = token
         progress = ProgressNote(label: label)
@@ -300,7 +271,8 @@ final class Workspace: ObservableObject {
     func start(_ chosen: Sources) {
         guard !busy, !chosen.isEmpty else { return }
         modal = nil
-        let token = startJob(chosen.demo ? "Preparing sample library" : "Opening sources")
+        let refreshing = scan != nil && chosen == sources && !chosen.demo
+        let token = startJob(chosen.demo ? "Preparing sample library" : "Opening sources", inPlace: refreshing)
         let worker = Scanner(sources: chosen, settings: settings, pause: pause, update: listener(token))
         let task = Task.detached(priority: .userInitiated) { () throws -> (Scan, SampleLibrary?) in
             var runner = worker
@@ -329,17 +301,23 @@ final class Workspace: ObservableObject {
             self.job = nil
             switch result {
             case .failure(let error): if !(error is CancellationError) { self.fail(error) }
-            case .success(let (scan, folder)): self.accept(scan, sources: chosen, sample: folder)
+            case .success(let (scan, folder)):
+                self.accept(scan, sources: chosen, sample: folder, refreshing: refreshing)
             }
         }
     }
 
-    private func accept(_ result: Scan, sources chosen: Sources, sample: SampleLibrary?) {
+    func accept(_ result: Scan, sources chosen: Sources, sample: SampleLibrary? = nil, refreshing: Bool = false) {
         self.sample?.discard()
         self.sample = sample
-        focused = nil
-        search = ""
-        filter = nil
+        if !refreshing {
+            focused = nil
+            anchor = nil
+            lastBrowse = nil
+            search = ""
+            filter = nil
+        }
+        lastChoice = nil
         sources = chosen
         suggestionsFor = nil
         scan = result
@@ -351,7 +329,8 @@ final class Workspace: ObservableObject {
                 uniqueKeysWithValues: result.results.groups.values.flatMap { $0 }.map { ($0.id, $0) })
             var reserved = Set<String>()
             for decision in pending.entries {
-                guard records[decision.id] != nil, reserved.isDisjoint(with: decision.match.ids),
+                guard let current = records[decision.id], !isDismissed(current),
+                    reserved.isDisjoint(with: decision.match.ids),
                     decision.problem(members(decision.match)) == nil
                 else { continue }
                 reserved.formUnion(decision.match.ids)
@@ -360,9 +339,13 @@ final class Workspace: ObservableObject {
             if plan.entries.count < pending.entries.count { status("Some previous choices no longer match this scan.") }
         }
         rebuild()
-        showMatches()
+        if refreshing {
+            reconcileFocus()
+        } else {
+            showMatches()
+            if result.items.isEmpty || result.hasWarnings { modal = .details }
+        }
         remember()
-        if result.items.isEmpty || result.hasWarnings { modal = .details }
     }
 
     func togglePause() {
@@ -377,8 +360,7 @@ final class Workspace: ObservableObject {
 
     func recompare() {
         guard !busy, let scan, let sources else { return }
-        focused = nil
-        let token = startJob("Comparing matches")
+        let token = startJob("Comparing matches", inPlace: true)
         let worker = Scanner(sources: sources, settings: settings, update: listener(token))
         let task = Task.detached(priority: .userInitiated) { try worker.match(Array(scan.items.values)) }
         job = Task { [weak self] in
@@ -396,51 +378,78 @@ final class Workspace: ObservableObject {
                 self.suggestionsFor = nil
                 self.scan?.results = results
                 self.rebuild()
+                self.reconcileFocus()
                 self.remember()
             }
         }
     }
 
+    private func reconcileFocus() {
+        guard let focused else { return }
+        sequence = visible
+        self.focused = visible.first { $0.id == focused.id }
+        if self.focused == nil { status("This group changed during the scan.") }
+    }
+
     func apply() {
-        guard let sources, !busy, !plan.entries.isEmpty else { return }
-        let token = startJob("Verifying originals")
+        guard let sources, let scan, !busy, !plan.entries.isEmpty else { return }
+        let token = startJob("Verifying originals", inPlace: true)
         isApplying = true
         focused = nil
         let action = ApplyChanges(
             sources: sources, items: items, plan: plan, allowCloud: settings.allowCloud,
             progress: listener(token))
-        let task = Task.detached(priority: .userInitiated) { await action.run() }
+        let settings = settings
+        let task = Task.detached(priority: .userInitiated) {
+            let report = await action.run()
+            return (report, scan.applying(report, settings: settings))
+        }
         job = Task { [weak self] in
-            let result = await task.value
+            let (report, revised) = await task.value
             guard let self, self.runID == token else { return }
-            self.report = result
-            self.progress = nil
-            self.isApplying = false
             self.job = nil
-            if result.hasWrites {
-                if self.demo { self.simulate(action.plan) }
-                self.clearPlan()
-            }
-            self.needsNewScan = result.hasWrites
-            self.modal = .report
+            self.finishApply(report, revised: revised)
+            self.isApplying = false
+            self.progress = nil
         }
     }
 
-    private func simulate(_ applied: ReviewPlan) {
-        for entry in applied.entries {
-            if let date = entry.changes(members(entry.match))?.date {
-                scan?.items[entry.keeper]?.dates = [date]
+    func finishApply(_ result: ChangeReport, revised: Scan) {
+        if result.hasWrites {
+            let changed = result.changedIDs
+            let resolved = Set(
+                plan.entries.compactMap { entry -> String? in
+                    guard let date = entry.changes(members(entry.match))?.date,
+                        let item = result.updatedItems[entry.keeper], item.verified,
+                        let actual = item.recordedDate, abs(date.value.timeIntervalSince(actual)) < 1
+                    else { return nil }
+                    return item.id
+                })
+            // A corrected Photos date may still disagree with its filename.
+            // Remember the choice for this new revision only.
+            for group in revised.results[.dates] where !resolved.isDisjoint(with: group.ids) {
+                dismissed.insert(group.id)
             }
-            for id in entry.remove { scan?.items.removeValue(forKey: id) }
+            plan.entries.removeAll { !changed.isDisjoint(with: $0.match.ids) }
+            let oldIndex = lastBrowse?.index
+            replaceResults(revised, changed: changed)
+            rebuild()
+            if selected == .review && plan.entries.isEmpty {
+                resumeBrowsing()
+                if let oldIndex, let anchor, !visible.contains(where: { $0.id == anchor }) {
+                    self.anchor = visible.isEmpty ? nil : visible[min(oldIndex, visible.count - 1)].id
+                }
+            } else {
+                reconcileFocus()
+            }
+            remember()
         }
-    }
-
-    func reportClosed() {
-        report = nil
-        guard needsNewScan, let sources else { return }
-        needsNewScan = false
-        section = .collection(.duplicates)
-        if demo { recompare() } else { start(sources) }
+        if result.failure != nil || !result.sidecars.isEmpty {
+            report = result
+            modal = .report
+        } else {
+            status(demo ? "Sample changes applied. " + result.summary : result.summary)
+        }
     }
 
     func returnHome() {
@@ -449,6 +458,8 @@ final class Workspace: ObservableObject {
         sample = nil
         Task { await PreviewLoader.shared.clear() }
         sources = nil
+        lastBrowse = nil
+        anchor = nil
         scan = nil
         suggestionsFor = nil
         batchSuggestions.removeAll()

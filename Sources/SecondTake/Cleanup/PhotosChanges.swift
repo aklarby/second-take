@@ -13,7 +13,6 @@ struct PhotosChanges {
     {
         guard !items.isEmpty else { return nil }
         try await PhotosAccess.authorize()
-        let memberships = try PhotosAccess.albumMembership()
         var verified = [String: PHAsset]()
         var removals: [PHAsset] = []
         var updates: [(PHAsset, MetadataChange)] = []
@@ -22,7 +21,7 @@ struct PhotosChanges {
             try Task.checkCancellation()
             guard let key = reviewed.assetID else { throw AppIssue("Missing Photos identifier.") }
             let asset = try PhotosAccess.fetch(key)
-            let now = PhotosAccess.snapshot(asset, albums: memberships[key] ?? [])
+            let now = PhotosAccess.snapshot(asset, albums: PhotosAccess.albums(containing: asset))
             guard now.stamp == reviewed.stamp, now.albums == reviewed.albums,
                 now.traits.contains(.favorite) == reviewed.traits.contains(.favorite),
                 now.place == reviewed.place, now.caption == reviewed.caption,

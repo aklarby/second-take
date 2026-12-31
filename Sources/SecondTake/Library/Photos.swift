@@ -109,6 +109,32 @@ enum PhotosAccess {
             editable: album.canPerform(.addContent))
     }
 
+    /// A cleanup usually touches only a handful of assets. Query the same
+    /// ordinary albums as inventory, without enumerating their contents.
+    static func albums(containing asset: PHAsset) -> [Album] {
+        let collections = PHAssetCollection.fetchAssetCollectionsContaining(asset, with: .album, options: nil)
+        var albums = [Album]()
+        for index in 0..<collections.count {
+            let album = collections.object(at: index)
+            if album.assetCollectionSubtype == .albumRegular { albums.append(albumInfo(album)) }
+        }
+        return albums
+    }
+
+    static func refreshMetadata(for item: Media) throws -> Media {
+        guard let key = item.assetID else { throw AppIssue("Missing Photos identifier.") }
+        let asset = try fetch(key)
+        var fresh = snapshot(asset, albums: albums(containing: asset))
+        fresh.name = item.name
+        fresh.bytes = item.bytes
+        fresh.digest = item.digest
+        fresh.analysis = item.analysis
+        fresh.frameRate = item.frameRate
+        fresh.traits.formUnion(item.traits.intersection([.raw, .audio, .animated, .ambiguousDate]))
+        fresh.dates += item.dates.filter { $0.source != .library }
+        return fresh
+    }
+
     static func fetch(_ id: String) throws -> PHAsset {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: fetchOptions()).firstObject else {
             throw AppIssue("An item is missing or no longer accessible in Photos. Scan again.")

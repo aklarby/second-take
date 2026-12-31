@@ -49,24 +49,6 @@ struct Decision: Identifiable, Codable, Equatable, Sendable {
         members.filter { $0.id == keeper || (combines && remove.contains($0.id)) }
     }
 
-    func dateChoices(_ members: [Media]) -> [DateEvidence] {
-        let values = members.flatMap(\.dates)
-        let captureDays = Set(values.filter { $0.source.reliable }.map { Calendar.current.startOfDay(for: $0.value) })
-        let ordered = values.sorted { a, b in
-            if a.source.reliable != b.source.reliable { return a.source.reliable }
-            if (a.source == .filesystem) != (b.source == .filesystem) { return b.source == .filesystem }
-            if a.value == b.value { return a.source.rawValue < b.source.rawValue }
-            return a.value < b.value
-        }
-        var seconds = Set<Double>()
-        return ordered.filter { time in
-            if time.source == .filename && captureDays.contains(Calendar.current.startOfDay(for: time.value)) {
-                return false
-            }
-            return seconds.insert(time.value.timeIntervalSince1970.rounded(.down)).inserted
-        }
-    }
-
     mutating func selectDate(_ option: DateEvidence?) {
         explicitDate = true
         selectedDate = option
@@ -93,11 +75,7 @@ struct Decision: Identifiable, Codable, Equatable, Sendable {
             case .latest: selectedDate = evidence.last
             case .original: selectedDate = nil
             case .ask:
-                let dates = sources.flatMap { item -> [Date] in
-                    let capture = item.dates.filter { $0.source != .filesystem }
-                    return (capture.isEmpty ? item.dates : capture).map(\.value)
-                }
-                if let first = dates.first { needsDate = dates.contains { abs($0.timeIntervalSince(first)) > 1 } }
+                needsDate = DateEvidence.captureChoices(sources).count > 1
             }
         }
         if match.kind == .dates, best.recordedDate == nil, explicitDate != true {
@@ -240,6 +218,7 @@ struct Decision: Identifiable, Codable, Equatable, Sendable {
         }
         if needsDate { return "Choose the date you want to keep." }
         if let change = changes(members), let target = members.first(where: { $0.id == keeper }) {
+            if change.date?.source == .filename { return "Confirm a time for the day in the filename." }
             if target.file != nil && target.traits.contains(.companion) {
                 return "An existing companion file is protected."
             }

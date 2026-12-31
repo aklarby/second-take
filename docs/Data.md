@@ -27,15 +27,20 @@ The cache contains derived information about private media. It is stored locally
 
 A folder item is keyed by its path. A Photos item uses its local asset identifier. Each inventory checks a source-specific change stamp. A cache hit restores analysis while fresh library values supply favorites, permissions, albums and other mutable metadata. The scanner limits concurrent analysis to four workers and writes completed records as it goes.
 
-Group identity includes the kind, member identities, file revisions, hashes and review-relevant metadata. A saved choice is restored only if the same group still exists and validates. One item cannot be scheduled in two pending changes. Sample choices are isolated from real reviews.
+Group identity includes the kind, member identities, file revisions, hashes and review-relevant metadata. A pending change is restored only if the same group still exists and validates. One item cannot be scheduled in two pending changes. Sample choices are isolated from real reviews.
+
+Skip leaves no saved decision. Keep Both and Keep All remember the collection, exact set of item identifiers and verified original hashes on this Mac. A favorite, album or date change alone does not bring the same copies back. New members or changed originals can bring a match back. Dismissals of individual items use the reviewed revision. Restore or Restore All in Dismissed makes those suggestions visible again.
 
 ## What Apply Changes does
 
 1. Validate that each choice still refers to the reviewed group and has a legal set of survivors. Only an explicitly selected cleanup item can be removed without another surviving copy.
-2. Recheck the selected sources, current metadata, file revisions, protections and full hashes of both retained and removed originals. A mismatch stops the review before writes. Related RAW files, likely Live Photo pairs, Snapchat overlays and existing adjustment files are protected.
-3. Create any requested XMP sidecars for folder files without overwriting existing files. The app reads its own sidecars again on the next scan.
+2. Recheck the selected sources, current metadata, file revisions, protections and full hashes of both retained and removed originals. For Photos, look up the ordinary albums containing each reviewed asset. A mismatch stops the review before writes. Related RAW files, likely Live Photo pairs, Snapchat overlays and existing adjustment files are protected.
+3. Create any requested XMP sidecars for folder files without overwriting existing files. Read back the saved details and protect the new companion file.
 4. Submit the reviewed Photos edits, additions to ordinary writable albums and deletions together through PhotoKit. The app retains an existing item. It does not flatten edits, reconstruct Live Photos or invoke the Photos app’s own merge command.
-5. Recheck survivors and move reviewed loose files to the Finder Trash. There is no permanent deletion fallback. Report completed operations and the first failure, then refresh the library after changes.
+5. Recheck survivors and move reviewed loose files to the Finder Trash. There is no permanent deletion fallback.
+6. Update the open scan from successful writes. Read back edited Photos metadata and use existing analysis to update the affected groups. A verified date correction resolves the prompt for the revised item even if the old filename still disagrees. An item whose new metadata cannot be verified is protected until another scan. After a partial failure, untouched proposals stay in Review. Groups affected by completed writes need a fresh choice.
+
+Cleanup never starts another library scan. A manual scan picks up outside edits, new imports and any new matches across unrelated groups. During a refresh of the same sources you can keep browsing and choosing items. Apply Changes waits for that refresh to finish.
 
 Photos and Finder cannot share a single transaction. An XMP file can remain if Photos rejects a change. A Photos change can finish even when a later Finder move fails. Check the report before proceeding. Restoring a removed copy does not reverse a date or other metadata change on its survivor. Size totals estimate the original resources you selected. The amount of space you recover can differ.
 

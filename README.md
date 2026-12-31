@@ -32,9 +32,9 @@ If your copy has no update menu, install Second Take 1.1.2 or later once from th
 
 Open **Second Take** and click **Explore Sample Library**. No Photos permission is needed.
 
-1. Open **Duplicates** and find the coffee photo from February 2022. The camera copy and the Snapchat Memory have the same file contents. The Memory has an earlier date.
-2. Choose the photo you want. Open **Date to Keep** to choose the Memory date, the embedded date, or a custom time. The checkmark shows which time will be used.
-3. Click **Review Changes**. Check the kept file, the date beneath it and the destination of each removal. **Change Choice** takes you back. **Undo** discards just that choice.
+1. Open **Check Dates** and select the hillside photo. Compare the camera date with the day in its filename. Choose **Use This Day…** to check the time or **Skip** to decide later.
+2. In **Duplicates**, open the coffee photos. Under **Date to Keep**, choose the Snapchat Memory time, then click the camera copy to keep it. The photo and date can come from different copies.
+3. Open **Review Changes**. Check the kept file, the date beneath it and the destination of each removal. **Change Choice** takes you back. **Undo** discards just that choice.
 4. Click **Try Changes** to simulate cleanup. Reset the sample with ⌘R.
 
 Try **Different Versions** for the lake photo saved at two resolutions, **Similar Shots** for two moments at the beach, or **Shorter Clips** to play a four-second excerpt alongside its full video.
@@ -77,9 +77,18 @@ For a full offline scan with iCloud Photos, check that you have enough free spac
 | Bursts | Photos from one camera burst |
 | Clean Up | Screenshots, recordings, soft or dark photos, large videos and questionable dates |
 
-Click a photo to choose it. For groups with checkboxes, keep as many as you like. Zoom and pan together to compare details. In a larger group, click a thumbnail to change the right side, or Control-click it and choose **Show on Left**. For video, use Space to play both and the sound menu to listen to one at a time when audio is available.
+## Choose what to keep
 
-**Keep Both** or **Keep All** dismisses a group. Restore it under **Dismissed**. **Save & Next** saves a choice for later review. In cleanup categories, **Select** lets you mark several items for removal. The bulk action for exact matches only includes eligible groups in the current results.
+For a pair in **Duplicates** or **Different Versions**, choose **Keep Left** or **Keep Right** directly in the grid. The other copy is marked for removal in Review. Click the images to compare them first. In the comparison, click the copy you want to keep to advance. Use the back arrow to revisit your last choice.
+
+- **Skip** leaves a group in the grid for later.
+- **Keep Both** or **Keep All** leaves the originals alone and hides that match on future scans. Restore it under **Dismissed**.
+- **Mark for Removal** adds one cleanup item to Review. Keep browsing, or use **Select** for several items at once.
+- **Check Dates** shows the stored date and each distinct alternative with its source. Keep the current date to dismiss the suggestion, choose another date to review, or set a custom time. A filename supplies only a calendar day. Check the time before using it.
+
+Double-click a photo to zoom. Drag while zoomed to compare the same area. For groups with checkboxes, keep as many as you like. In a larger group, click a thumbnail to change the right side, or Control-click it and choose **Show on Left**. For video, use Space to play both and the sound menu to listen to one at a time.
+
+When dates differ, choose the date before clicking a copy. The default is the earliest plausible capture time. Use **Settings → Date to Keep → Ask when dates differ** to require an explicit choice. File creation and chat timestamps need a manual choice. Open File Information with ⌘I for more options.
 
 ## Before applying changes
 
@@ -88,11 +97,11 @@ Click a photo to choose it. For groups with checkboxes, keep as many as you like
 - In Photos, the chosen item stays in place. Second Take can update its date, favorite status, location and editable album memberships. Captions and keywords depend on system and SDK support. Edits on discarded copies do not transfer.
 - In folders, date and location updates create an XMP file next to the original. The image or video itself stays unchanged. An app must support that XMP file to display the new details. Existing sidecars are protected.
 - Photos removals go to **Recently Deleted**. Changes to iCloud Photos can sync across devices. Folder removals use the **Finder Trash**. Second Take never empties either.
-- Photos and Finder apply changes separately. If one operation fails, completed changes can remain. Read the result and rescan before continuing.
+- Photos and Finder apply changes separately. If one operation fails, completed changes can remain. Read the report and check any remaining choices in Review.
+
+After cleanup, Second Take updates the affected groups and returns to your collection. You can continue without another scan. Use **Scan Again** to pick up changes made outside the app. You can keep browsing while the same sources refresh.
 
 ## Settings and shortcuts
-
-Choose the default date rule in **Settings**. The default is the earliest plausible capture time. You can choose the latest, keep the selected item’s date or ask whenever dates differ. File creation and chat timestamps need a manual choice.
 
 Similar Shots initially compares a 90-second window. Widen the window, change sensitivity or search across all dates in Settings. Exact copies and close versions are compared across dates.
 
@@ -102,10 +111,14 @@ Similar Shots initially compares a 90-second window. Widen the window, change se
 | ⌘R | Scan again or reset the sample |
 | ⇧⌘A | Check Shared Albums |
 | ⌘F | Find a filename, folder or album |
-| ↑ or ↓ | Previous or next group |
+| ← or →, ↑ or ↓ | Previous or next group |
+| 1 or 2 | Keep the left or right copy of a pair |
+| S | Skip for now |
+| K | Keep the item or group and dismiss it |
+| Delete | Mark a single cleanup item for removal |
 | ⌘I | Inspect files and metadata options |
 | Space | Play or pause videos |
-| Return | Review the current choice |
+| Return | Add a checkbox selection to Review |
 | ⇧⌘R | Open saved choices |
 | Esc | Return to the grid |
 

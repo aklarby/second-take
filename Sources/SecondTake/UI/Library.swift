@@ -28,28 +28,35 @@ struct Library: View {
             .navigationTitle(comparisonTitle)
             .navigationSubtitle(subtitle)
             .toolbar {
-                if let focus = model.focused {
+                if model.selected != .review && !model.plan.entries.isEmpty {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Review (\(model.plan.entries.count))") { model.openReview() }
+                            .help("Review the changes you’ve marked. This doesn’t add a new choice.")
+                    }
+                }
+                if model.focused != nil {
                     ToolbarItemGroup(placement: .navigation) {
                         Button {
                             model.focused = nil
                         } label: {
-                            Label("Back", systemImage: "chevron.backward")
+                            Label("Back to Grid", systemImage: "square.grid.2x2")
                         }
-                        .keyboardShortcut(.cancelAction)
                         .help("Back to \(model.selected.title) (Esc)")
                         ControlGroup {
                             Button {
                                 model.navigate(-1)
                             } label: {
-                                Label("Previous", systemImage: "chevron.up")
+                                Label("Previous", systemImage: "chevron.backward")
                             }
-                            .disabled(model.visible.first?.id == focus.id)
+                            .keyboardShortcut(.leftArrow, modifiers: [])
+                            .help("Previous item (←)").disabled(!model.canGoBack)
                             Button {
                                 model.navigate(1)
                             } label: {
-                                Label("Next", systemImage: "chevron.down")
+                                Label("Next", systemImage: "chevron.forward")
                             }
-                            .disabled(model.visible.last?.id == focus.id)
+                            .keyboardShortcut(.rightArrow, modifiers: [])
+                            .help("Next item (→)").disabled(!model.canGoForward)
                         }
                     }
                     ToolbarItem(placement: .primaryAction) {
@@ -61,16 +68,6 @@ struct Library: View {
                         .help("Show or hide file information and options (⌘I)")
                     }
                 } else if model.selected != .review {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            model.section = .review
-                        } label: {
-                            Label(
-                                "Review\(model.plan.entries.isEmpty ? "" : " (\(model.plan.entries.count))")",
-                                systemImage: "checklist")
-                        }
-                        .help("Review proposed changes")
-                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button {
                             model.modal = .details
@@ -93,19 +90,19 @@ struct Library: View {
                 columns = .all
             }
         }
-        .overlay(alignment: .top) {
-            if let status = model.message {
-                Text(status).font(.callout).padding(.horizontal, 16).padding(.vertical, 9)
+        .overlay(alignment: .bottom) {
+            if model.focused == nil && model.message != nil && model.selected != .review {
+                ReviewStatus().padding(.horizontal, 16).padding(.vertical, 9)
                     .background(.regularMaterial, in: Capsule())
                     .shadow(color: .black.opacity(0.08), radius: 5, y: 2)
-                    .padding(.top, 10).allowsHitTesting(false)
+                    .padding(.bottom, 12)
             }
         }
     }
 
     private var comparisonTitle: String {
         guard let match = model.focused else { return model.selected.title }
-        if model.selected == .dismissed || model.isBlocked(match)
+        if model.isDismissed(match) || model.isBlocked(match)
             || Decision.protection(model.members(match), kind: match.kind) != nil
         {
             return match.kind.rawValue
@@ -120,15 +117,29 @@ struct Library: View {
     }
 
     private var subtitle: String {
-        if let focus = model.focused, let i = model.visible.firstIndex(where: { $0.id == focus.id }) {
-            if model.visible.count < 2 { return comparisonTitle == focus.kind.rawValue ? "" : focus.kind.rawValue }
+        if let focus = model.focused, let i = model.position {
+            if model.sequence.count < 2 { return comparisonTitle == focus.kind.rawValue ? "" : focus.kind.rawValue }
             let unit = focus.ids.count == 1 ? "Item" : "Group"
-            return "\(unit) \(i+1) of \(model.visible.count)"
+            return "\(unit) \(i+1) of \(model.sequence.count)"
         }
         let n = model.visible.count
         if model.selected == .review { return "" }
         let plural = model.selected.category.map { CollectionKind.cleanup.contains($0) } ?? false
         return "\(n.formatted()) " + (plural ? (n == 1 ? "Item" : "Items") : (n == 1 ? "Group" : "Groups"))
+    }
+}
+
+struct ReviewStatus: View {
+    @EnvironmentObject private var model: Workspace
+    var body: some View {
+        HStack(spacing: 10) {
+            if let message = model.message {
+                Text(message).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                if model.canUndo {
+                    Button("Undo") { model.undoChoice() }.buttonStyle(.link).fixedSize()
+                }
+            }
+        }.font(.callout)
     }
 }
 
@@ -148,7 +159,7 @@ struct Sidebar: View {
                 } label: {
                     Label("Shared Albums…", systemImage: "person.2.crop.square.stack")
                         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(.plain).help("Check Shared Albums (⇧⌘A)")
+                }.disabled(model.busy).buttonStyle(.plain).help("Check Shared Albums (⇧⌘A)")
                 Label("Dismissed", systemImage: "eye.slash").badge(model.hidden.count).tag(Destination.dismissed)
                 Label("Review Changes", systemImage: "checklist").badge(model.plan.entries.count).tag(
                     Destination.review)
@@ -158,11 +169,11 @@ struct Sidebar: View {
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 7) {
                 Menu {
-                    Button("Choose Sources…") { model.modal = .sources }
+                    Button("Choose Sources…") { model.modal = .sources }.disabled(model.busy)
                     Button("Scan Details…") { model.modal = .details }
-                    Button("Settings…") { model.modal = .settings }
+                    Button("Settings…") { model.modal = .settings }.disabled(model.busy)
                     Divider()
-                    Button("Back to Welcome") { model.returnHome() }
+                    Button("Back to Welcome") { model.returnHome() }.disabled(model.busy)
                 } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(model.sources?.title ?? "Sources").font(.headline).lineLimit(1)
@@ -192,6 +203,7 @@ struct Sidebar: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
+                .disabled(model.busy)
                 .help(model.demo ? "Reset Sample Library" : "Scan Again (⌘R)")
             }
             .buttonStyle(.borderless)
@@ -206,6 +218,7 @@ struct Sidebar: View {
                     } label: {
                         Label("Sources", systemImage: "plus")
                     }
+                    .disabled(model.busy)
                     .help("Choose sources (⌘O)")
                 }
             }
@@ -248,6 +261,10 @@ struct GridBrowser: View {
     @State private var selection = Set<String>()
     @State private var selecting = false
     private var single: Bool { model.selected.category.map(CollectionKind.cleanup.contains) ?? false }
+    private var minimum: Double {
+        if model.selected.category == .dates { return max(210, tile) }
+        return single ? max(138, tile) : max(256, tile * 2)
+    }
     private var canSelect: Bool { single && model.selected.category != .dates && !model.visible.isEmpty }
     var body: some View {
         VStack(spacing: 0) {
@@ -255,27 +272,31 @@ struct GridBrowser: View {
             if model.visible.isEmpty {
                 empty
             } else {
-                ScrollView {
-                    LazyVGrid(
-                        columns: [
-                            .init(.adaptive(minimum: single ? tile : tile * 2, maximum: tile * (single ? 1.75 : 3)))
-                        ],
-                        alignment: .leading, spacing: 23
-                    ) {
-                        ForEach(model.visible) { group in
-                            GroupTile(
-                                match: group, members: model.members(group), selecting: selecting,
-                                marked: selection.contains(group.id)
-                            ) {
-                                if !selection.insert(group.id).inserted { selection.remove(group.id) }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVGrid(
+                            columns: [
+                                .init(.adaptive(minimum: minimum, maximum: minimum * 1.6), spacing: 18)
+                            ],
+                            alignment: .leading, spacing: 23
+                        ) {
+                            ForEach(model.visible) { group in
+                                GroupTile(
+                                    match: group, members: model.members(group), selecting: selecting,
+                                    marked: selection.contains(group.id)
+                                ) {
+                                    if !selection.insert(group.id).inserted { selection.remove(group.id) }
+                                }
                             }
                         }
+                        .padding(.horizontal, 22)
+                        .padding(.top, 5)
+                        .padding(.bottom, 35)
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.top, 5)
-                    .padding(.bottom, 35)
+                    .onAppear {
+                        if let id = model.anchor { proxy.scrollTo(id, anchor: .center) }
+                    }
                 }
-                .id(model.selected)
             }
         }
         .onChange(of: model.search) { _, _ in endSelection() }
@@ -295,7 +316,7 @@ struct GridBrowser: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Review Removals…") { model.reviewRemovals(selection) }
-                    .buttonStyle(.borderedProminent).disabled(selection.isEmpty)
+                    .buttonStyle(.borderedProminent).disabled(selection.isEmpty || model.isApplying)
             }.padding(.horizontal, 22).padding(.vertical, 13)
         } else {
             browsingTools
@@ -331,9 +352,10 @@ struct GridBrowser: View {
             let groups = model.ready.count
             Button(groups == 1 ? "Review 1 Exact Match…" : "Review \(groups.formatted()) Exact Matches…") {
                 model.stageReady()
-            }.help("Review identical files that don’t need a manual choice. Nothing is removed until you confirm.")
+            }.disabled(model.isApplying).help(
+                "Review identical files that don’t need a manual choice. Nothing is removed until you confirm.")
         } else if canSelect {
-            Button("Select") { selecting = true }
+            Button("Select") { selecting = true }.disabled(model.isApplying)
                 .help("Choose multiple items to review for removal")
         } else if model.selected == .collection(.similar) {
             Menu(model.settings.scope.rawValue) {
@@ -346,9 +368,9 @@ struct GridBrowser: View {
                 }
                 Divider()
                 Button("Adjust Similarity…") { model.modal = .settings }
-            }.fixedSize()
+            }.fixedSize().disabled(model.busy)
         } else if model.selected == .dismissed && !model.hidden.isEmpty {
-            Button("Restore All") { model.restoreAll() }
+            Button("Restore All") { model.restoreAll() }.disabled(model.isApplying)
         }
     }
     private var zoom: some View {
@@ -365,7 +387,7 @@ struct GridBrowser: View {
             }
             Divider()
             Slider(value: $tile, in: 102...260, label: { Text("Thumbnail size") })
-            Button("Settings…") { model.modal = .settings }
+            Button("Settings…") { model.modal = .settings }.disabled(model.busy)
         } label: {
             Label("Sort and Filter", systemImage: "line.3.horizontal.decrease.circle")
         }
@@ -376,9 +398,15 @@ struct GridBrowser: View {
     private var empty: some View {
         let filtered = model.filter != nil || !model.search.isEmpty
         let partial = model.scan?.hasWarnings == true && model.selected.category != nil
+        let title =
+            switch model.selected {
+            case .collection(.dates): "No Dates to Check"
+            case .dismissed: "No Dismissed Items"
+            default: "No \(model.selected.title)"
+            }
         return ContentUnavailableView {
             Label(
-                filtered ? "No Results" : (partial ? "No Results in Scanned Items" : "No \(model.selected.title)"),
+                filtered ? "No Results" : (partial ? "No Results in Scanned Items" : title),
                 systemImage: filtered ? "magnifyingglass" : (partial ? "info.circle" : "checkmark.circle"))
         } description: {
             if filtered {
@@ -400,122 +428,6 @@ struct GridBrowser: View {
             } else if model.selected == .collection(.large) {
                 Button("Change Size Threshold…") { model.modal = .settings }
             }
-        }
-    }
-}
-
-private struct GroupTile: View {
-    @EnvironmentObject private var model: Workspace
-    let match: Match
-    let members: [Media]
-    let selecting: Bool
-    let marked: Bool
-    let toggle: () -> Void
-    @State private var hovering = false
-    private var single: Bool { members.count == 1 }
-    private var staged: Bool { model.staged[match.id] != nil }
-    private var blocked: Bool { model.isBlocked(match) }
-    private var selectable: Bool { !blocked && !staged && members.first?.canRemove == true }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Button {
-                if selecting { toggle() } else { model.show(match) }
-            } label: {
-                Color.clear.aspectRatio(single ? 1 : 2, contentMode: .fit)
-                    .overlay {
-                        HStack(spacing: 2) {
-                            ForEach(Array(members.prefix(2))) { item in
-                                Thumbnail(item: item)
-                            }
-                        }
-                    }
-                    .clipShape(.rect(cornerRadius: 10))
-                    .overlay(alignment: .bottomTrailing) {
-                        if members.count > 2 {
-                            Text("+\(members.count-2)").font(.headline).foregroundStyle(.white)
-                                .padding(.horizontal, 9).padding(.vertical, 5).background(
-                                    .black.opacity(0.52), in: Capsule()
-                                )
-                                .padding(8)
-                        }
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        if selecting && selectable {
-                            Image(systemName: marked ? "checkmark.circle.fill" : "circle")
-                                .symbolRenderingMode(.palette).foregroundStyle(.white, Color.accentColor)
-                                .font(.title2).shadow(radius: 2).padding(8)
-                        } else if staged || blocked {
-                            Image(systemName: staged ? "checkmark.circle.fill" : "link.circle.fill")
-                                .symbolRenderingMode(.palette).foregroundStyle(.white, Color.accentColor)
-                                .font(.title2).shadow(radius: 2).padding(8)
-                        }
-                    }
-                    .overlay {
-                        if hovering || staged || marked {
-                            RoundedRectangle(cornerRadius: 10).strokeBorder(
-                                Color.accentColor.opacity(staged || marked ? 1 : 0.6), lineWidth: 2)
-                        }
-                    }
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            .accessibilityLabel(single ? title : "\(title), \(members.count) items. \(match.reason)")
-            .accessibilityAddTraits(marked ? .isSelected : [])
-            .disabled(selecting && !selectable)
-            .opacity(selecting && !selectable ? 0.55 : 1)
-            .contextMenu { if !selecting { options } }
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline).lineLimit(1).truncationMode(.middle)
-                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if !selecting {
-                    Menu {
-                        options
-                    } label: {
-                        Image(systemName: "ellipsis.circle").imageScale(.large)
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("More actions")
-                }
-            }.padding(.horizontal, 2)
-        }
-    }
-    private var title: String {
-        if single { return members.first?.name ?? match.kind.rawValue }
-        if let date = members.compactMap(\.date).min() { return date.formatted(date: .abbreviated, time: .omitted) }
-        return members.first?.name ?? match.kind.rawValue
-    }
-    private var detail: String {
-        if selecting && marked { return "Selected for Removal" }
-        if selecting && !selectable && !staged && !blocked { return "Protected" }
-        if staged { return "Choice Saved" }
-        if blocked { return "Included in Another Change" }
-        if single { return match.kind == .dates ? match.reason : "\(members[0].dimensions), \(members[0].sizeText)" }
-        let count = members.count
-        let label = members[0].isVideo ? "videos" : "photos"
-        return "\(count) \(label), \(model.total(match).storage) total"
-    }
-    @ViewBuilder private var options: some View {
-        Button(single ? "Inspect" : "Compare") { model.show(match) }
-        if model.selected == .dismissed {
-            Button("Restore") { model.restore(match) }
-        } else {
-            if staged {
-                Button("Undo Choice") { model.unstage(match) }
-            } else if !blocked && match.kind == .duplicates {
-                let draft = Decision(match, members: members, settings: model.settings)
-                if draft.readyForBatch(members) {
-                    Button("Review Changes…") { model.stage(draft) }
-                }
-            }
-            Button("Dismiss") { model.dismiss(match) }
-        }
-        if let url = members.first?.file, !model.demo {
-            Divider()
-            Button("Show First in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
     }
 }

@@ -155,6 +155,7 @@ struct StillPane: View {
     @Binding var zoom: Double
     @Binding var offset: CGSize
     var localOnly = false
+    var choose: (() -> Void)?
     @State private var dragOrigin: CGSize?
     @State private var pinch: Double?
 
@@ -184,10 +185,17 @@ struct StillPane: View {
                         zoom = min(6, max(1, initial * value.magnification))
                     }.onEnded { _ in pinch = nil }
                 )
-                .onTapGesture(count: 2) {
-                    zoom = zoom > 1 ? 1 : 2.5
-                    offset = .zero
-                }
+                .gesture(
+                    TapGesture(count: 2).exclusively(before: TapGesture()).onEnded { tap in
+                        switch tap {
+                        case .first:
+                            zoom = zoom > 1 ? 1 : 2.5
+                            offset = .zero
+                        case .second:
+                            choose?()
+                        }
+                    }
+                )
         }
     }
 }

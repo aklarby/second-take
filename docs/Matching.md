@@ -46,4 +46,6 @@ An unzipped export can include `memories_history.json`, `chat_history.json` or `
 
 For Memories without IDs, a single matching day and media type can produce a possible time for a `-main` file. This is a manual hint. Ambiguous records stay unresolved. A filename carrying only a day opens the time editor. If an import removed every identifier and the original timestamp, the real capture time may be unknowable.
 
-EXIF dates without offsets use the Mac’s local time zone. Explicit offsets are honored. When supported, Photos capture time zones accompany the chosen date. Custom dates use local time.
+Check Dates labels the current Photos, camera, video or XMP date separately from suggested dates. An export timestamp can be a suggestion even if the original has no stored date. The same moment appears once. A filename day that duplicates an existing capture date is omitted.
+
+EXIF dates without offsets use the Mac’s local time zone. Explicit offsets are honored. When supported, Photos capture time zones accompany the chosen date. For a filename day the time editor starts with the current clock time, including seconds, in the capture time zone when available. If the item has no time, the editor suggests noon. Confirm or adjust it before using the date. The editor displays the time zone in use.

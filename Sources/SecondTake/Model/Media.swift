@@ -156,10 +156,11 @@ struct Media: Identifiable, Codable, Sendable {
     var date: Date? { dates.first?.value }
     /// This is the stored value a change would replace. An export can suggest
     /// a good time even when the Photos asset still has no date of its own.
-    var recordedDate: Date? {
-        if isPhotoLibrary { return dates.first { $0.source == .library }?.value }
-        return dates.first { [.camera, .movie, .sidecar].contains($0.source) }?.value
+    var recordedEvidence: DateEvidence? {
+        if isPhotoLibrary { return dates.first { $0.source == .library } }
+        return dates.first { [.camera, .movie, .sidecar].contains($0.source) }
     }
+    var recordedDate: Date? { recordedEvidence?.value }
     var evidence: [DateEvidence] { dates.filter { $0.source.reliable && $0.plausible } }
     var verified: Bool { digest?.isEmpty == false && bytes > 0 && !traits.contains(.incomplete) }
     var canRemove: Bool { verified && traits.isDisjoint(with: [.readOnly, .companion]) }

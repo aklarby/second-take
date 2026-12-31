@@ -26,7 +26,9 @@ struct Comparison: View {
     private var pair: Bool { items.count == 2 && draft.combines }
     private var blocked: Bool { model.isBlocked(match) }
     private var protection: String? { Decision.protection(items, kind: match.kind) }
-    private var readOnly: Bool { model.selected == .dismissed || blocked || protection != nil }
+    private var readOnly: Bool { model.isDismissed(match) || blocked || protection != nil || model.isApplying }
+    private var queued: Decision? { model.staged[match.id] }
+    private var isDate: Bool { match.kind == .dates }
     private var isVideo: Bool { items.first?.isVideo == true }
 
     var body: some View {
@@ -42,10 +44,21 @@ struct Comparison: View {
                 }
                 controls
                 if items.count > visibleItems.count { strip }
+                if showDateOptions {
+                    CaptureDateControl(items: items, draft: $draft)
+                        .padding(.horizontal, 20).padding(.bottom, 12)
+                }
                 Divider()
                 actions
             }
-            if model.showInfo {
+            if isDate, let item = items.first {
+                Divider()
+                DateChoices(item: item, draft: $draft, readOnly: readOnly)
+                    .popover(isPresented: $model.showInfo, arrowEdge: .leading) {
+                        Inspector(items: items, draft: $draft).frame(width: 300, height: 420).disabled(readOnly)
+                    }
+            }
+            if model.showInfo && !isDate {
                 Divider()
                 Inspector(items: items, draft: $draft)
                     .frame(width: 268)
@@ -63,7 +76,19 @@ struct Comparison: View {
                 await playback.load(visibleItems, offsets: match.offsets, allowCloud: model.settings.allowCloud)
             }
         }
+        .task(id: match.id, priority: .utility) {
+            guard !model.settings.allowCloud, let next = model.nextUnreviewed else { return }
+            // Warm only the next visible stills. Never request a cloud
+            // download or load an entire video for a possible future choice.
+            for item in model.members(next).prefix(2) where !item.isVideo {
+                if Task.isCancelled { return }
+                _ = try? await PreviewLoader.shared.image(item, pixels: 1600, network: false)
+            }
+        }
         .onDisappear { playback.reset() }
+        .onChange(of: queued) { _, decision in
+            draft = decision ?? Decision(match, members: items, settings: model.settings)
+        }
     }
 
     private func pane(_ index: Int, item: Media) -> some View {
@@ -78,28 +103,33 @@ struct Comparison: View {
                         MediaImage(item: item, fit: true)
                     }
                 } else {
-                    StillPane(item: item, zoom: $zoom, offset: $offset)
+                    StillPane(item: item, zoom: $zoom, offset: $offset) {
+                        if zoom == 1 { choose(item) }
+                    }
                 }
             }
             .clipShape(.rect(cornerRadius: 9))
             .overlay {
-                if !single && selected && !readOnly {
+                if !single && selected && !readOnly && (!pair || queued != nil) {
                     RoundedRectangle(cornerRadius: 9).strokeBorder(Color.accentColor, lineWidth: 2.5)
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture { if !single && !readOnly { choose(item) } }
+            .onTapGesture { if isVideo { choose(item) } }
             if single || readOnly {
                 details(item)
+            } else if pair {
+                HStack(spacing: 12) {
+                    details(item)
+                    keepButton(index: index, item: item)
+                }
             } else {
                 Button {
                     choose(item)
                 } label: {
                     HStack(alignment: .top, spacing: 9) {
                         Image(
-                            systemName: pair
-                                ? (selected ? "circle.inset.filled" : "circle")
-                                : (selected ? "checkmark.square.fill" : "square")
+                            systemName: selected ? "checkmark.square.fill" : "square"
                         )
                         .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                         .font(.system(size: 17, weight: .medium)).padding(.top, 1)
@@ -108,12 +138,40 @@ struct Comparison: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(pair ? "Keep \(item.name)" : (selected ? "Uncheck to remove this item" : "Keep \(item.name)"))
+                .help(selected ? "Uncheck to remove this item" : "Keep \(item.name)")
                 .accessibilityLabel("Keep \(item.name) from \(item.origin)")
                 .accessibilityValue("\(item.dimensions), \(item.sizeText), \(item.dates.first?.display ?? "No date")")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }.frame(maxWidth: .infinity)
+    }
+
+    private func keepButton(index: Int, item: Media) -> some View {
+        let keeping = queued?.keeper == item.id
+        let canChoose = items.allSatisfy { $0.id == item.id || $0.canRemove }
+        let label = isVideo ? "Keep This Video" : "Keep This Photo"
+        return Button {
+            choose(item)
+        } label: {
+            if keeping && draft != queued {
+                Text("Update Review")
+            } else if keeping {
+                Label("Keeping This Copy", systemImage: "checkmark")
+            } else {
+                Text(label)
+            }
+        }
+        .fixedSize()
+        .keyboardShortcut(index == 0 ? "1" : "2", modifiers: [])
+        .disabled(!canChoose || draft.needsDate)
+        .help(
+            !canChoose
+                ? "The other copy is protected."
+                : "Keep \(item.name) and mark the other copy for removal. (\(index + 1))"
+        )
+        .accessibilityLabel("Keep \(item.name) from \(item.origin)")
+        .accessibilityValue("\(item.dimensions), \(item.sizeText), \(item.recordedEvidence?.display ?? "No date")")
+        .accessibilityAddTraits(keeping ? .isSelected : [])
     }
 
     private func details(_ item: Media) -> some View {
@@ -138,15 +196,17 @@ struct Comparison: View {
                     Text(item.sizeText)
                 }
             }.foregroundStyle(.secondary).font(.callout)
-            HStack {
-                Text(item.dates.first?.display ?? "No capture date").lineLimit(1)
-                Spacer()
-                if let start = match.offsets[item.id] {
-                    Text("Starts at \(start.clockTime)")
-                } else if item.isVideo {
-                    Text(item.duration.clockTime)
-                }
-            }.font(.callout).foregroundStyle(.secondary)
+            if !isDate {
+                HStack {
+                    Text(item.recordedEvidence?.display ?? "No capture date").lineLimit(1)
+                    Spacer()
+                    if let start = match.offsets[item.id] {
+                        Text("Starts at \(start.clockTime)")
+                    } else if item.isVideo {
+                        Text(item.duration.clockTime)
+                    }
+                }.font(.callout).foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -164,8 +224,15 @@ struct Comparison: View {
     }
 
     private func choose(_ item: Media) {
+        guard !single, !readOnly, model.focused?.id == match.id else { return }
         if let problem = draft.toggle(item, members: items, settings: model.settings) {
             model.status(problem)
+        } else if pair {
+            if draft.needsDate {
+                model.status("Choose a date, then click the copy to keep.")
+            } else {
+                model.stage(draft)
+            }
         }
     }
 
@@ -236,91 +303,107 @@ struct Comparison: View {
         }.frame(height: 62).padding(.bottom, 12)
     }
 
+    private var showDateOptions: Bool {
+        guard draft.combines, !readOnly, let target = items.first(where: { $0.id == draft.keeper }),
+            !target.traits.contains(.companion)
+        else { return false }
+        return DateEvidence.captureChoices(items).count > 1 || draft.needsDate
+            || draft.explicitDate == true || target.recordedDate == nil
+    }
+
     private var actions: some View {
-        Group {
-            if model.selected == .dismissed {
-                HStack {
-                    Text("Dismissed").foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Restore") { model.restore(match) }
-                }
+        HStack(spacing: 10) {
+            if model.isApplying {
+                Text("Applying changes…").foregroundStyle(.secondary)
+                Spacer()
+            } else if model.isDismissed(match) {
+                Text("Dismissed").foregroundStyle(.secondary)
+                Spacer()
+                Button("Restore") { model.restore(match) }
             } else if blocked {
-                HStack {
-                    Text("One of these items is already in another change.").foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Review Changes…") { model.section = .review }
-                }
+                Text("Already included in another change.").foregroundStyle(.secondary)
+                Spacer()
+                skipButton
+                reviewButton
             } else if let protection {
-                HStack {
-                    Label(protection, systemImage: "lock").foregroundStyle(.secondary)
-                    Spacer()
-                    dismissButton
-                }
+                Label(protection, systemImage: "lock").foregroundStyle(.secondary)
+                Spacer()
+                skipButton
+                dismissButton
             } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 14) {
-                        dismissButton
-                        Spacer(minLength: 0)
-                        detailsControl
-                        Spacer(minLength: 0)
-                        reviewButtons
-                    }
-                    VStack(spacing: 12) {
-                        detailsControl
-                        HStack(spacing: 8) {
-                            dismissButton
-                            Spacer()
-                            reviewButtons
+                if model.message != nil {
+                    ReviewStatus()
+                } else {
+                    hint
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                skipButton
+                if !isDate { dismissButton }
+                if !pair && !isDate {
+                    if single {
+                        if queued != nil {
+                            Button("Undo Removal") { model.unstage(match) }
+                        } else {
+                            Button("Mark for Removal") { model.stageRemoval(match) }
+                                .keyboardShortcut(.delete, modifiers: [])
                         }
-                    }.padding(.vertical, 12)
+                    } else {
+                        let issue = draft.problem(items)
+                        Button("Keep \(draft.retained.count), Remove \(draft.remove.count)") { model.stage(draft) }
+                            .keyboardShortcut(.defaultAction)
+                            .buttonStyle(.borderedProminent)
+                            .disabled(issue != nil)
+                            .help(issue ?? "Add this choice to Review and continue.")
+                    }
                 }
             }
-        }.padding(.horizontal, 18).frame(minHeight: 60)
+        }.padding(.horizontal, 18).padding(.vertical, 10).frame(minHeight: 58)
+    }
+
+    @ViewBuilder private var hint: some View {
+        if draft.needsDate {
+            Text("Choose a date before picking a copy.")
+        } else if isDate {
+            Text("Skip to decide later.")
+        } else if pair {
+            if let queued, draft != queued {
+                Text("Update Review to save your changes, or choose a different copy.")
+            } else if queued != nil {
+                Text("In Review. Choose either copy to change your decision.")
+            } else if zoom > 1 {
+                Text("Drag to compare. Use the buttons below each copy to choose.")
+            } else {
+                Text("Click the copy to keep. Review the other before removal.")
+            }
+        } else if single {
+            Text(queued != nil ? "Marked for removal in Review." : "Review marked items before removing them.")
+        } else {
+            Text("Check each item you want to keep.")
+        }
+    }
+
+    @ViewBuilder private var skipButton: some View {
+        if model.selected == .review {
+            Button("Back to Review") { model.focused = nil }
+        } else {
+            Button("Skip") { model.skip() }
+                .keyboardShortcut("s", modifiers: [])
+                .help("Move on without deciding. This item stays in the grid.")
+        }
     }
 
     private var dismissButton: some View {
-        Button(single ? "Dismiss" : (items.count == 2 ? "Keep Both" : "Keep All")) {
+        Button(single ? "Keep" : (items.count == 2 ? "Keep Both" : "Keep All")) {
             model.dismiss(match)
-        }.help("Dismiss without deleting. Restore this group from Dismissed at any time.")
+        }
+        .keyboardShortcut("k", modifiers: [])
+        .help("Keep everything and hide this match on future scans. You can restore it from Dismissed.")
     }
 
-    @ViewBuilder private var detailsControl: some View {
-        if draft.combines || match.kind == .dates {
-            if let keeper = items.first(where: { $0.id == draft.keeper }), keeper.traits.contains(.companion) {
-                Label("Related files are protected", systemImage: "lock").foregroundStyle(.secondary)
-            } else {
-                CaptureDateControl(items: items, draft: $draft)
-            }
-        } else if !single {
-            if draft.remove.isEmpty {
-                Text(isVideo ? "Uncheck a video to remove it." : "Uncheck a photo to remove it.")
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("Keeping \(draft.retained.count) of \(items.count)").foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    @ViewBuilder private var reviewButtons: some View {
-        if single && match.kind != .dates, let item = items.first {
-            Button("Review Removal…") {
-                draft.remove = [item.id]
-                model.stage(draft)
-            }
-            .buttonStyle(.borderedProminent)
-            .keyboardShortcut(.defaultAction)
-            .disabled(!item.canRemove)
-        } else {
-            let issue = draft.problem(items)
-            if model.selected != .review && model.visible.last?.id != match.id {
-                Button("Save & Next") { model.stage(draft, thenReview: false) }
-                    .disabled(issue != nil).help(issue ?? "Save this choice and continue. No files are changed.")
-            }
-            Button(model.selected == .review ? "Update Review" : "Review Changes…") { model.stage(draft) }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .disabled(issue != nil)
-                .help(issue ?? "See what will be kept and removed before you confirm.")
-        }
+    private var reviewButton: some View {
+        Button("Review (\(model.plan.entries.count))") { model.openReview() }
+            .help("See all pending changes. This doesn’t add a new choice.")
     }
 }

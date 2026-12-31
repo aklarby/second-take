@@ -47,7 +47,7 @@ struct Matcher {
         return results
     }
 
-    private func collect(_ item: Media, into results: inout Results) {
+    func collect(_ item: Media, into results: inout Results) {
         func add(_ kind: CollectionKind, _ reason: String) { results.add(Match(kind, [item], reason)) }
         if let problem = item.dateIssue { add(.dates, problem) }
         if item.traits.contains(.recording) { add(.recordings, "Screen recording") }

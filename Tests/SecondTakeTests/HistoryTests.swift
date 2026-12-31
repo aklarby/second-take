@@ -45,7 +45,6 @@ final class HistoryTests: XCTestCase {
         a.dates.append(.init(value: Fixture.date, source: .filesystem))
         a.dates.append(.init(value: Fixture.date.addingTimeInterval(1), source: .filename))
         let b = Fixture.media("copy")
-        let draft = Fixture.decision([a, b], .versions)
-        XCTAssertEqual(draft.dateChoices([a, b]), [a.dates[0]])
+        XCTAssertEqual(DateEvidence.choices([a, b]), [a.dates[0]])
     }
 }

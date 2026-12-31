@@ -1,11 +1,23 @@
 import Foundation
 
 struct ChangeReport: Sendable {
-    var removed = 0
-    var updated = 0
+    // Only record a write after its transaction or individual file operation
+    // succeeds. A later failure must not hide a file that is still present.
+    var removedIDs = Set<String>()
+    var updatedItems = [String: Media]()
     var sidecars = [String]()
     var failure: String?
-    var hasWrites: Bool { removed > 0 || updated > 0 || !sidecars.isEmpty }
+    var removed: Int { removedIDs.count }
+    var updated: Int { updatedItems.count }
+    var changedIDs: Set<String> { removedIDs.union(updatedItems.keys) }
+    var hasWrites: Bool { removed > 0 || updated > 0 }
+
+    var summary: String {
+        var parts = [String]()
+        if removed > 0 { parts.append("\(removed.formatted()) \(removed == 1 ? "item" : "items") removed") }
+        if updated > 0 { parts.append("\(updated.formatted()) updated") }
+        return parts.joined(separator: ", ")
+    }
 }
 
 struct Changes {
@@ -40,8 +52,10 @@ struct ApplyChanges {
         do {
             let changes = try Changes(plan, items: items)
             if sources.demo {
-                report.removed = changes.removals.count
-                report.updated = changes.metadata.count
+                report.removedIDs = changes.removals
+                for (id, edit) in changes.metadata {
+                    report.updatedItems[id] = items[id]?.simulating(edit)
+                }
                 return report
             }
             let resolved = changes.affected.compactMap { items[$0] }
@@ -76,12 +90,29 @@ struct ApplyChanges {
                 try folderChanges.revalidate(sidecar.target)
                 try sidecar.write()
                 report.sidecars.append(sidecar.url.path)
-                report.updated += 1
+                var item = sidecar.target
+                item.traits.insert(.companion)
+                Sidecar.read(into: &item)
+                report.updatedItems[item.id] = item
             }
             if let photos {
                 try await photos.commit()
-                report.updated += photos.updates.count
-                report.removed += photos.removals.count
+                report.removedIDs = Set(photos.removals.map { "photos:" + $0.localIdentifier })
+                for (asset, _) in photos.updates {
+                    let id = "photos:" + asset.localIdentifier
+                    guard var item = items[id] else { continue }
+                    do {
+                        item = try PhotosAccess.refreshMetadata(for: item)
+                    } catch {
+                        // Photos committed, but without a fresh revision this item
+                        // cannot safely participate in another cleanup.
+                        item.traits.insert(.incomplete)
+                        report.failure =
+                            "Photos saved the changes, but some details couldn’t be read. Scan again before changing those items."
+                    }
+                    report.updatedItems[id] = item
+                }
+                if report.failure != nil { return report }
             }
             for entry in plan.entries {
                 for survivor in entry.retained.compactMap({ items[$0] }) {
@@ -95,13 +126,33 @@ struct ApplyChanges {
                         throw AppIssue("A companion appeared beside \(item.name). Scan again.")
                     }
                     try trash(url)
-                    report.removed += 1
+                    report.removedIDs.insert(id)
                 }
             }
         } catch {
             report.failure = error.localizedDescription
         }
         return report
+    }
+}
+
+extension Media {
+    fileprivate func simulating(_ edit: MetadataChange) -> Media {
+        var item = self
+        if var date = edit.date {
+            date.source = isPhotoLibrary ? .library : .sidecar
+            item.dates.removeAll { $0.source == date.source }
+            item.dates.insert(date, at: 0)
+            if !isPhotoLibrary { item.traits.insert(.companion) }
+        }
+        if let favorite = edit.favorite {
+            if favorite { item.traits.insert(.favorite) } else { item.traits.remove(.favorite) }
+        }
+        item.albums += edit.albums
+        item.keywords += edit.keywords
+        item.caption = edit.caption ?? caption
+        item.place = edit.location ?? place
+        return item
     }
 }
 

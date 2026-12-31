@@ -56,6 +56,10 @@ final class FileChangesTests: XCTestCase {
         XCTAssertEqual(report.updated, 1)
         XCTAssertEqual(report.removed, 1)
         XCTAssertEqual(report.sidecars.count, 1)
+        XCTAssertEqual(report.removedIDs, [second.id])
+        let saved = try XCTUnwrap(report.updatedItems[first.id])
+        XCTAssertEqual(saved.recordedEvidence, DateEvidence(value: Fixture.date, source: .sidecar))
+        XCTAssertTrue(saved.traits.contains(.companion))
         XCTAssertEqual(try Folder.digest(XCTUnwrap(first.file)), first.digest)
         XCTAssertTrue(FileManager.default.fileExists(atPath: safeTrash.appendingPathComponent("Copy.jpg").path))
         let scanner = Scanner(sources: Sources(folders: [root], demo: true), settings: Settings())
@@ -140,6 +144,36 @@ final class FileChangesTests: XCTestCase {
         XCTAssertEqual(report.removed, 0)
         XCTAssertEqual(report.updated, 1)
         XCTAssertEqual(report.sidecars.count, 1)
+        XCTAssertEqual(report.changedIDs, [first.id])
+        XCTAssertTrue(report.removedIDs.isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: second.file!.path))
+    }
+
+    func testSuccessfulIndividualMoveFollowedByFailureOnlyRemovesTheFirstItem() async throws {
+        first.traits.insert(.screenshot)
+        second.traits.insert(.screenshot)
+        let items = Fixture.items([first, second])
+        let groups = [Match(.screenshots, [first], ""), Match(.screenshots, [second], "")]
+        var plan = ReviewPlan()
+        try plan.addRemovals(groups, items: items)
+        let original = try XCTUnwrap(first.file)
+        let destination = try XCTUnwrap(safeTrash).appendingPathComponent(original.lastPathComponent)
+        let action = ApplyChanges(
+            sources: Sources(folders: [root]), items: items, plan: plan,
+            trash: { url in
+                guard url == original else { throw AppIssue("Test move failed.") }
+                try FileManager.default.moveItem(at: url, to: destination)
+            })
+        let report = await action.run()
+        XCTAssertEqual(report.failure, "Test move failed.")
+        XCTAssertEqual(report.removedIDs, [first.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.file!.path))
+        let scan = Scan(
+            items: items, results: Results(groups: [.screenshots: groups]), problems: [],
+            reused: 0, visualFallbacks: 0)
+        let updated = scan.applying(report, settings: Settings())
+        XCTAssertEqual(updated.results[.screenshots], [groups[1]])
+        XCTAssertEqual(Set(updated.items.keys), [second.id])
     }
 }

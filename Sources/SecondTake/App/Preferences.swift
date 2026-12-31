@@ -4,7 +4,7 @@ struct History {
     var dismissed: Set<String> = []
     var last = Sources()
     private var plans: [String: ReviewPlan] = [:]
-    private static var url: URL { LocalStorage.support.appendingPathComponent("Review.json") }
+    static var url: URL { LocalStorage.support.appendingPathComponent("Review.json") }
 
     private struct Archive: Codable {
         var dismissed: Set<String>

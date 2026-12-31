@@ -11,11 +11,12 @@ struct Review: View {
             } description: {
                 Text("Choose the photos or videos you want to keep. You’ll see the proposed changes here.")
             } actions: {
-                Button("Browse Matches") { model.showMatches() }
+                Button("Continue Browsing") { model.resumeBrowsing() }
             }
         } else {
             VStack(spacing: 0) {
                 HStack {
+                    Button("Continue Browsing") { model.resumeBrowsing() }
                     Text(
                         model.demo
                             ? "This is a sample. Your library won’t change." : "Nothing changes until you confirm."
@@ -23,6 +24,7 @@ struct Review: View {
                     .foregroundStyle(.secondary)
                     Spacer()
                     Button("Clear Review…") { clearing = true }
+                        .disabled(model.isApplying)
                         .confirmationDialog(
                             "Discard all saved choices?", isPresented: $clearing, titleVisibility: .visible
                         ) {
@@ -50,6 +52,7 @@ struct Review: View {
                     Spacer()
                     Button(model.demo ? "Try Changes…" : "Apply Changes…") { model.confirmApply = true }
                         .buttonStyle(.borderedProminent).controlSize(.large)
+                        .disabled(model.busy)
                 }.padding(18)
             }
         }
@@ -71,6 +74,7 @@ private struct ReviewRow: View {
                     Button("Change Choice") { model.show(entry.match) }
                 }
                 Button("Undo") { model.unstage(entry.match) }.help("Remove this change from Review")
+                    .disabled(model.isApplying)
             }
             let keep = items.filter { !entry.remove.contains($0.id) }
             let remove = items.filter { entry.remove.contains($0.id) }
@@ -109,7 +113,7 @@ private struct ReviewRow: View {
                 }
             }
             Spacer(minLength: 4)
-            if let date = item.dates.first {
+            if let date = item.recordedEvidence {
                 Text(date.display).font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing).frame(maxWidth: 163, alignment: .trailing)
             }
@@ -119,7 +123,7 @@ private struct ReviewRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-            "\(keeping ? "Keep" : destination), \(item.name), \(item.origin), \(item.dimensions), \(item.dates.first?.display ?? "No date")"
+            "\(keeping ? "Keep" : destination), \(item.name), \(item.origin), \(item.dimensions), \(item.recordedEvidence?.display ?? "No date")"
         )
     }
 }

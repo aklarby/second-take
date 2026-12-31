@@ -26,10 +26,11 @@ struct ExportDates {
     static func filenameDate(_ name: String) -> DateEvidence? {
         guard let day = datePrefix(name) else { return nil }
         let parts = day.split(separator: "-").compactMap { Int($0) }
+        let calendar = Calendar(identifier: .gregorian)
         guard parts.count == 3, (1...12).contains(parts[1]), (1...31).contains(parts[2]),
-            let date = Calendar.current.date(
+            let date = calendar.date(
                 from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)),
-            Calendar.current.component(.day, from: date) == parts[2]
+            calendar.component(.day, from: date) == parts[2]
         else { return nil }
         return DateEvidence(value: date, source: .filename)
     }

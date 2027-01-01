@@ -132,6 +132,8 @@ swift test
 open "Second Take.app"
 ```
 
+For changes to the app, see the [Swift conventions and code map](AGENTS.md). Run `./check-swift.sh` to check formatting, size and imports.
+
 Use the packaged app for Photos access. The bundle includes the required privacy descriptions, icon, license and sample media. Run `./build-macos.sh --dmg` to create a local universal disk image in `dist/`. This leaves the development app in place.
 
 Local builds are ad hoc signed. See [Distributing Second Take](docs/Distribution.md) for Developer ID signing and notarization. The build script never uploads anything.

@@ -6,6 +6,8 @@
 !/LICENSE
 !/Package.swift
 !/README.md
+!/AGENTS.md
+!/check-swift.sh
 !/build-macos.sh
 !/sparkle.sh
 !/release-macos.sh
@@ -28,6 +30,7 @@
 !/Tests/SecondTakeTests/
 !/Tests/SecondTakeTests/*.swift
 !/Tools/
+!/Tools/CheckSwift.swift
 !/Tools/DrawIcon.swift
 !/docs/
 !/docs/*.md
